@@ -1,20 +1,25 @@
 import { Outlet } from 'react-router'
+import { activeRegion } from '../shared/config/region.ts'
 
 export function RootLayout() {
   return (
-    <>
+    <div className="flex h-dvh flex-col">
       <a
         href="#main"
-        className="sr-only focus:not-sr-only focus:absolute focus:start-2 focus:top-2 focus:rounded focus:bg-white focus:px-3 focus:py-2 focus:text-slate-900"
+        className="sr-only focus:not-sr-only focus:absolute focus:start-2 focus:top-2 focus:z-10 focus:rounded-control focus:bg-accent focus:px-3 focus:py-2 focus:text-on-accent"
       >
         Skip to content
       </a>
-      <header className="border-b border-slate-200 px-4 py-3 dark:border-slate-800">
-        <p className="text-lg font-semibold">Airspace Lab</p>
+      <header className="flex h-(--header-h) shrink-0 items-center gap-3 border-b border-line bg-header px-4">
+        <h1 className="text-base font-bold">Airspace Lab</h1>
+        <span aria-hidden="true" className="text-fg-muted">
+          ·
+        </span>
+        <p className="text-fg-muted">{activeRegion.name}</p>
       </header>
-      <main id="main" tabIndex={-1} className="px-4 py-6">
+      <main id="main" tabIndex={-1} className="min-h-0 flex-1">
         <Outlet />
       </main>
-    </>
+    </div>
   )
 }
