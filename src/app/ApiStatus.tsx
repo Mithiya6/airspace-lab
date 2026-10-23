@@ -19,7 +19,7 @@ export function ApiStatus() {
 
   return (
     <p role="status">
-      API: <span className={isError ? 'text-red-700 dark:text-red-400' : undefined}>{text}</span>
+      API: <span className={isError ? 'text-danger' : undefined}>{text}</span>
     </p>
   )
 }

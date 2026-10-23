@@ -1,11 +1,58 @@
 @import 'tailwindcss';
 
-@layer base {
-  :root {
-    color-scheme: light dark;
-  }
+/* Night Ops design tokens — see docs/design/night-ops-tokens.md.
+   Named by role, never by colour, so a light theme only overrides values. */
+@theme {
+  /* Remove Tailwind's default palette: only these tokens exist. */
+  --color-*: initial;
 
+  /* Surfaces */
+  --color-canvas: #070b14;
+  --color-surface: #0e1628;
+  --color-raised: #111a2e;
+  --color-header: #0b1220;
+
+  /* Text */
+  --color-fg: #e2e8f0;
+  --color-fg-muted: #94a3b8;
+
+  /* Lines and controls */
+  --color-line: #1f2a44;
+  --color-control: #64748b;
+
+  /* Accent and states */
+  --color-accent: #38bdf8;
+  --color-accent-hover: #7dd3fc;
+  --color-on-accent: #04121f;
+  --color-accent-soft: #0c2a3d;
+  --color-accent-soft-fg: #bae6fd;
+  --color-focus: #7dd3fc;
+  --color-live: #4ade80;
+  --color-danger: #f87171;
+  --color-warn-bg: #3b2a06;
+  --color-warn-fg: #fde68a;
+  --color-warn-line: #78560f;
+
+  /* Typography */
+  --font-sans: 'IBM Plex Sans', system-ui, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, monospace;
+
+  /* Shape */
+  --radius-control: 8px;
+  --radius-panel: 10px;
+}
+
+/* Layout sizes: plain variables, used as w-(--panel-start-w) etc. */
+:root {
+  color-scheme: dark;
+  --header-h: 3.5rem;
+  --statusbar-h: 2rem;
+  --panel-start-w: 18.75rem;
+  --panel-end-w: 21.25rem;
+}
+
+@layer base {
   body {
-    @apply min-h-dvh bg-slate-50 text-slate-900 antialiased dark:bg-slate-950 dark:text-slate-100;
+    @apply min-h-dvh bg-canvas font-sans text-sm text-fg antialiased;
   }
 }
