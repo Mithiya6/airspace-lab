@@ -1,3 +1,4 @@
+import { REGION_IDS } from '@contracts/regions.ts'
 import { z } from 'zod'
 
 /**
@@ -9,6 +10,8 @@ import { z } from 'zod'
 const EnvSchema = z.object({
   MODE: z.string(),
   DEV: z.boolean(),
+  /** Which region the dashboard opens on. Must be a known region id. */
+  VITE_DEFAULT_REGION: z.enum(REGION_IDS).default('sfbay'),
 })
 
 export type ClientEnv = z.infer<typeof EnvSchema>

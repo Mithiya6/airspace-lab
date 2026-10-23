@@ -1,18 +1,11 @@
-import { HealthResponse } from '@contracts/health.ts'
 import { useQuery } from '@tanstack/react-query'
-
-async function fetchHealth(signal: AbortSignal): Promise<HealthResponse> {
-  const res = await fetch('/api/health', { signal })
-  if (!res.ok) throw new Error(`Health check failed: HTTP ${res.status}`)
-  // Validate at the boundary: a malformed response fails here, not deep in the UI.
-  return HealthResponse.parse(await res.json())
-}
+import { getHealth, healthKeys } from '../api/health/getHealth.ts'
 
 /** Smoke check that the client → Vite proxy → BFF path works. */
 export function ApiStatus() {
   const { isPending, isError } = useQuery({
-    queryKey: ['health'],
-    queryFn: ({ signal }) => fetchHealth(signal),
+    queryKey: healthKeys.all,
+    queryFn: ({ signal }) => getHealth(signal),
   })
 
   const text = isPending ? 'Checking…' : isError ? 'Unavailable' : 'Online'
