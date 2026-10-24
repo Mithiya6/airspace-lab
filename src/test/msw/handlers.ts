@@ -1,4 +1,4 @@
-import type { HealthResponse } from '@contracts/health.ts'
+import type { HealthResponse } from '@common/health.ts'
 import { http, HttpResponse } from 'msw'
 
 /** Default happy-path handlers. Override per test with server.use(...). */

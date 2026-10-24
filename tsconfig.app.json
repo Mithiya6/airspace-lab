@@ -18,7 +18,7 @@
 
     /* Path aliases (mirrored in vite.config.ts) */
     "paths": {
-      "@contracts/*": ["./contracts/*"]
+      "@common/*": ["./common/*"]
     },
 
     /* Type safety */
@@ -33,5 +33,5 @@
     "erasableSyntaxOnly": true,
     "noFallthroughCasesInSwitch": true
   },
-  "include": ["src", "contracts"]
+  "include": ["src", "common"]
 }

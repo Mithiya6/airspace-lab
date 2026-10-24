@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
-import { getHealth, healthKeys } from '../api/health/getHealth.ts'
+import { getHealth, healthKeys } from '../api/health.ts'
 
 /** Smoke check that the client → Vite proxy → BFF path works. */
 export function ApiStatus() {

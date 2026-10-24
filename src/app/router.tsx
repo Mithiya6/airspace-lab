@@ -2,8 +2,7 @@ import { createBrowserRouter } from 'react-router'
 import { RootLayout } from './RootLayout.tsx'
 import { RouteError } from './RouteError.tsx'
 
-// Route-level code splitting via the router's own `lazy`: each page is its own chunk,
-// and the router can start loading it before rendering (React.lazy only starts on render).
+// Each page is its own chunk, loaded by the router before rendering.
 export const router = createBrowserRouter([
   {
     element: <RootLayout />,

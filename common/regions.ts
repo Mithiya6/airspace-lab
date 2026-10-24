@@ -1,10 +1,6 @@
 import type { Bounds } from './geo.ts'
 
-/**
- * Regions the app supports. Definitions live in code (typed, reviewed, versioned);
- * env files only choose WHICH region to use (VITE_DEFAULT_REGION / REGION).
- * Shared by client and server so both scope data to the same area.
- */
+/** Env only selects which region. Shared by client and server. */
 export const REGION_IDS = ['sfbay'] as const
 
 export type RegionId = (typeof REGION_IDS)[number]

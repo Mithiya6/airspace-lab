@@ -14,7 +14,7 @@ live air traffic on an accessible map, with a small backend-for-frontend (BFF) i
 | State   | TanStack Query (server state), Zustand (UI state)                         |
 | Map     | MapLibre GL JS + deck.gl (`@deck.gl/maplibre`) — no access token          |
 | BFF     | Hono on Node (`server/`), same-origin `/api`                              |
-| Shared  | zod schemas in `contracts/`, imported by client and server (`@contracts`) |
+| Shared  | zod schemas in `common/`, imported by client and server (`@common`) |
 | Testing | Vitest, React Testing Library, MSW; Cypress + cypress-axe (planned)       |
 | CI      | GitHub Actions: typecheck, lint, test, build                              |
 
@@ -45,7 +45,7 @@ In dev, Vite proxies `/api/*` to the BFF, so the browser only ever talks to its 
 ## Project layout
 
 ```
-contracts/          zod schemas + inferred types shared by client and server
+common/          zod schemas + inferred types shared by client and server
 server/             Hono BFF (app.ts = routes, index.ts = Node listener, env.ts = validated config)
 src/
   app/              routing, providers, layout
@@ -67,5 +67,5 @@ Architecture, roadmap, ADRs and milestone notes live in `docs/` (being added).
 
 ## Roadmap
 
-- **M0 — Foundation:** tooling, BFF, contracts, env validation, tests, CI. ✅
+- **M0 — Foundation:** tooling, BFF, shared types, env validation, tests, CI. ✅
 - **M1 — Live traffic:** live aircraft on the map with an accessible list view.

@@ -1,4 +1,4 @@
-import { REGIONS, type Region } from '@contracts/regions.ts'
+import { REGIONS, type Region } from '@common/regions.ts'
 import { env } from './env.ts'
 
 /** The region chosen by VITE_DEFAULT_REGION (validated in env.ts). */

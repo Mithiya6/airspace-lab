@@ -1,4 +1,4 @@
-import { ApiError } from '@contracts/error.ts'
+import { ApiError } from '@common/error.ts'
 import type { z } from 'zod'
 
 /** Thrown for any failed call to our BFF: HTTP error or a body that breaks the contract. */
@@ -15,10 +15,7 @@ export class ApiRequestError extends Error {
   }
 }
 
-/**
- * Calls our own BFF (same-origin /api) and validates the response with a zod schema.
- * Every client API function goes through here, so errors and validation are handled once.
- */
+/** Calls our BFF and validates the response. */
 export async function apiFetch<Schema extends z.ZodType>(
   path: `/api/${string}`,
   schema: Schema,

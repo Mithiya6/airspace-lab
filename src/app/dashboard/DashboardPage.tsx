@@ -1,4 +1,4 @@
-import type { LngLat } from '@contracts/geo.ts'
+import type { LngLat } from '@common/geo.ts'
 import { Layers } from 'lucide-react'
 import { useState } from 'react'
 import { ApiStatus } from '../ApiStatus.tsx'
@@ -8,7 +8,7 @@ import { DashboardMap } from './DashboardMap.tsx'
 export default function DashboardPage() {
   const [isLayersOpen, setIsLayersOpen] = useState(false)
   // Details is open exactly when something is selected — no separate "isOpen" state to keep in sync.
-  // Temporary: a clicked point. Later this becomes the selected flight or zone.
+  // Temporary: clicked point.
   const [selectedPoint, setSelectedPoint] = useState<LngLat | null>(null)
 
   return (

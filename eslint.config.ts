@@ -20,7 +20,7 @@ export default defineConfig([
     },
   },
   {
-    files: ['server/**/*.ts', 'contracts/**/*.ts', '*.config.{js,ts}'],
+    files: ['server/**/*.ts', 'common/**/*.ts', '*.config.{js,ts}'],
     extends: [js.configs.recommended, tseslint.configs.recommended],
     languageOptions: {
       globals: globals.node,

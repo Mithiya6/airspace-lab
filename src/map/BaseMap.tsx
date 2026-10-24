@@ -1,7 +1,7 @@
 import { MapLibreMap, NavigationControl } from 'maplibre-gl'
 import 'maplibre-gl/dist/maplibre-gl.css'
 import { useEffect, useEffectEvent, useRef } from 'react'
-import type { Bounds } from '@contracts/geo.ts'
+import type { Bounds } from '@common/geo.ts'
 import './maplibreWorker.ts'
 
 type BaseMapProps = Readonly<{
@@ -33,7 +33,6 @@ export default function BaseMap({ styleUrl, initialBounds, ariaLabel, onReady, c
 
     return () => map.remove()
     // Created once per mount: styleUrl and initialBounds are read only at creation.
-    // A later style change (theme switch) will call map.setStyle() instead of rebuilding the map.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 

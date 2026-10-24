@@ -145,41 +145,41 @@ Replaced `public/favicon.svg` (Vite logo) with a simple aircraft icon.
     { "path": "./tsconfig.node.json" }
   ]
   ```
-- `tsconfig.app.json` → `src/` + `contracts/` (browser: has `DOM` types).
-- `tsconfig.server.json` → **new**, `server/` + `contracts/` (Node: has `node` types, no `DOM`).
+- `tsconfig.app.json` → `src/` + `common/` (browser: has `DOM` types).
+- `tsconfig.server.json` → **new**, `server/` + `common/` (Node: has `node` types, no `DOM`).
 - `tsconfig.node.json` → `vite.config.ts` (build tooling). Also added `"strict": true` here.
 
 **Why:** each environment gets the right globals. Server code can't accidentally use `window`; browser code can't
 use `process`. `tsc -b` ("build mode") checks all three.
 
-### 13. `@contracts/*` path alias
+### 13. `@common/*` path alias
 
 **How** — in both `tsconfig.app.json` and `tsconfig.server.json`:
 
 ```json
-"paths": { "@contracts/*": ["./contracts/*"] }
+"paths": { "@common/*": ["./common/*"] }
 ```
 
 and in `vite.config.ts`:
 
 ```ts
-const contractsDir = fileURLToPath(new URL('./contracts', import.meta.url))
-resolve: { alias: [{ find: /^@contracts\//, replacement: `${contractsDir}/` }] }
+const commonDir = fileURLToPath(new URL('./common', import.meta.url))
+resolve: { alias: [{ find: /^@common\//, replacement: `${commonDir}/` }] }
 ```
 
 **Why both places?** `tsconfig` `paths` only tells **TypeScript** (type checking) where to look. It does not change
 the actual import at runtime. **Vite** needs its own alias for the browser bundle. On the server, `tsx` reads
 `tsconfig` paths itself, so no extra step.
 
-**Usage:** `import { HealthResponse } from '@contracts/health.ts'` — same import on client and server.
+**Usage:** `import { HealthResponse } from '@common/health.ts'` — same import on client and server.
 
 ---
 
-## Part D — Shared contracts (zod)
+## Part D — Shared types in `common/` (zod) — folder was first named `contracts/`, renamed to `common/`
 
-### 14. `contracts/health.ts` and `contracts/error.ts`
+### 14. `common/health.ts` and `common/error.ts`
 
-**How** — [contracts/health.ts](../../contracts/health.ts):
+**How** — [common/health.ts](../../common/health.ts):
 
 ```ts
 export const HealthResponse = z.object({
@@ -189,7 +189,7 @@ export const HealthResponse = z.object({
 export type HealthResponse = z.infer<typeof HealthResponse>
 ```
 
-[contracts/error.ts](../../contracts/error.ts) defines `ApiError = { error: { code, message } }` — the body of every
+[common/error.ts](../../common/error.ts) defines `ApiError = { error: { code, message } }` — the body of every
 failed `/api` response.
 
 **Why**
@@ -365,7 +365,7 @@ test: {
 }
 ```
 
-**Why:** reuses Vite's aliases/plugins, so tests resolve `@contracts` exactly like the app.
+**Why:** reuses Vite's aliases/plugins, so tests resolve `@common` exactly like the app.
 
 ### 25. Test setup + MSW
 
@@ -406,7 +406,7 @@ test: {
 **How** — [eslint.config.js](../../eslint.config.js) now has two blocks:
 
 - `src/**` → browser globals + React Hooks + react-refresh rules.
-- `server/**`, `contracts/**`, `*.config.*` → Node globals, no React rules.
+- `server/**`, `common/**`, `*.config.*` → Node globals, no React rules.
 
 **Why:** using `process` in browser code (or `window` on the server) should be flagged.
 

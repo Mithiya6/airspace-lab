@@ -1,6 +1,6 @@
 import { Hono } from 'hono'
-import type { ApiError } from '@contracts/error.ts'
-import type { HealthResponse } from '@contracts/health.ts'
+import type { ApiError } from '@common/error.ts'
+import type { HealthResponse } from '@common/health.ts'
 
 /** The HTTP app, kept separate from the Node listener so tests can call app.request(). */
 export const app = new Hono().basePath('/api')

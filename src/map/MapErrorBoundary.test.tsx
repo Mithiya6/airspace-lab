@@ -32,6 +32,6 @@ describe('MapErrorBoundary', () => {
     )
 
     expect(screen.getByRole('alert')).toHaveTextContent('The map couldn’t load.')
-    expect(screen.getByRole('button', { name: 'Try again' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Reload page' })).toBeInTheDocument()
   })
 })

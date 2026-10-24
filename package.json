@@ -9,8 +9,8 @@
   "scripts": {
     "dev": "concurrently --kill-others-on-fail --names web,bff --prefix-colors cyan,magenta \"npm:dev:web\" \"npm:dev:bff\"",
     "dev:web": "vite",
-    "dev:bff": "tsx watch --env-file-if-exists=.env server/index.ts",
-    "start:bff": "tsx --env-file-if-exists=.env server/index.ts",
+    "dev:bff": "tsx watch --tsconfig tsconfig.server.json --env-file-if-exists=.env server/index.ts",
+    "start:bff": "tsx --tsconfig tsconfig.server.json --env-file-if-exists=.env server/index.ts",
     "build": "tsc -b && vite build",
     "typecheck": "tsc -b",
     "lint": "eslint .",

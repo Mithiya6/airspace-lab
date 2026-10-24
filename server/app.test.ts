@@ -1,6 +1,5 @@
-// @vitest-environment node
-import { ApiError } from '@contracts/error.ts'
-import { HealthResponse } from '@contracts/health.ts'
+import { ApiError } from '@common/error.ts'
+import { HealthResponse } from '@common/health.ts'
 import { describe, expect, it } from 'vitest'
 import { app } from './app.ts'
 

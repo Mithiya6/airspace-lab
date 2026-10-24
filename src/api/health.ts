@@ -1,5 +1,5 @@
-import { HealthResponse } from '@contracts/health.ts'
-import { apiFetch } from '../client.ts'
+import { HealthResponse } from '@common/health.ts'
+import { apiFetch } from './client.ts'
 
 /** TanStack Query keys for health, so every caller shares the same cache entry. */
 export const healthKeys = {

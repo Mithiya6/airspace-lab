@@ -1,4 +1,4 @@
-import { REGION_IDS } from '@contracts/regions.ts'
+import { REGION_IDS } from '@common/regions.ts'
 import { z } from 'zod'
 
 /**
