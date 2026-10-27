@@ -1,6 +1,7 @@
 import type { LngLat } from '@common/geo.ts'
 import { Layers } from 'lucide-react'
 import { useState } from 'react'
+import { Button } from '../../shared/ui/Button.tsx'
 import { ApiStatus } from '../ApiStatus.tsx'
 import { DashboardLayout } from './DashboardLayout.tsx'
 import { DashboardMap } from './DashboardMap.tsx'
@@ -15,18 +16,15 @@ export default function DashboardPage() {
     <DashboardLayout
       map={<DashboardMap onMapClick={setSelectedPoint} />}
       mapControls={
-        !isLayersOpen && (
-          <button
-            type="button"
-            onClick={() => setIsLayersOpen(true)}
-            aria-expanded={isLayersOpen}
-            aria-controls="dashboard-start-panel"
-            className="flex h-10 items-center gap-2 rounded-control border border-line bg-surface px-3 font-medium shadow-lg hover:bg-raised focus-visible:outline-2 focus-visible:outline-focus"
-          >
-            <Layers aria-hidden="true" size={18} />
-            Layers
-          </button>
-        )
+        <Button
+          aria-expanded={isLayersOpen}
+          aria-controls="dashboard-start-panel"
+          onClick={() => setIsLayersOpen((open) => !open)}
+          className="shadow-lg"
+        >
+          <Layers aria-hidden="true" size={18} />
+          Layers
+        </Button>
       }
       startPanel={{
         title: 'Layers',

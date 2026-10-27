@@ -1,4 +1,5 @@
 import { isRouteErrorResponse, useRouteError } from 'react-router'
+import { Button } from '../shared/ui/Button.tsx'
 
 /** Shown by the router when a page fails to load or render. */
 export function RouteError() {
@@ -15,15 +16,7 @@ export function RouteError() {
         <a href="/" className="rounded-control bg-accent px-4 py-2 font-semibold text-on-accent hover:bg-accent-hover">
           Go to dashboard
         </a>
-        {!isNotFound && (
-          <button
-            type="button"
-            onClick={() => window.location.reload()}
-            className="rounded-control border border-control px-4 py-2 hover:bg-raised"
-          >
-            Reload
-          </button>
-        )}
+        {!isNotFound && <Button onClick={() => window.location.reload()}>Reload</Button>}
       </div>
     </main>
   )

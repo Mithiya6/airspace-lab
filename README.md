@@ -45,10 +45,12 @@ In dev, Vite proxies `/api/*` to the BFF, so the browser only ever talks to its 
 ## Project layout
 
 ```
-common/          zod schemas + inferred types shared by client and server
+common/             zod schemas + inferred types shared by client and server
+  regions.ts        region ids, names, data bounds (env only selects which one)
 server/             Hono BFF (app.ts = routes, index.ts = Node listener, env.ts = validated config)
 src/
-  app/              routing, providers, layout
+  app/              routing, providers, dashboard page
+  api/              typed calls to our BFF only (health.ts now; traffic.ts later)
   features/<name>/  one folder per feature; public API via index.ts; features never import each other
   map/              map engine (MapLibre + deck.gl lifecycle)
   shared/           ui, units, hooks, config (validated client env)
@@ -63,7 +65,12 @@ Secrets only ever go in server variables.
 
 ## Docs
 
-Architecture, roadmap, ADRs and milestone notes live in `docs/` (being added).
+| Document | Purpose |
+| --- | --- |
+| [docs/design/night-ops-tokens.md](docs/design/night-ops-tokens.md) | Colour, type, layout tokens |
+| [docs/learning/M0-foundation-log.md](docs/learning/M0-foundation-log.md) | How M0 was built and why |
+
+Folder rules live in the **Project layout** section above. A longer architecture page can be added later if you want it.
 
 ## Roadmap
 

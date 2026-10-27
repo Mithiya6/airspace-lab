@@ -1,4 +1,5 @@
 import { Component, type ErrorInfo, type ReactNode } from 'react'
+import { Button } from '../shared/ui/Button.tsx'
 
 type MapErrorBoundaryProps = Readonly<{ children: ReactNode }>
 
@@ -28,13 +29,7 @@ export class MapErrorBoundary extends Component<MapErrorBoundaryProps, MapErrorB
       <div role="alert" className="flex h-full flex-col items-center justify-center gap-3 bg-surface p-6 text-center">
         <p className="font-semibold">The map couldn’t load.</p>
         <p className="text-fg-muted">Your browser may not support WebGL, or the map service is unreachable.</p>
-        <button
-          type="button"
-          onClick={() => window.location.reload()}
-          className="rounded-control border border-control px-3 py-2 hover:bg-raised focus-visible:outline-2 focus-visible:outline-focus"
-        >
-          Reload page
-        </button>
+        <Button onClick={() => window.location.reload()}>Reload page</Button>
       </div>
     )
   }
