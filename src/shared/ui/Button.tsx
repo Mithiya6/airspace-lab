@@ -24,7 +24,7 @@ export function Button({ className, variant = 'default', type = 'button', ...pro
         'disabled:pointer-events-none disabled:opacity-50',
         variants[variant],
         className,
-      )}
+      )} 
       {...props}
     />
   )
