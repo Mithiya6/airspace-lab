@@ -1,3 +1,5 @@
+import type { LayersList } from '@deck.gl/core'
+import { MapLibreOverlay } from '@deck.gl/maplibre'
 import { MapLibreMap, NavigationControl } from 'maplibre-gl'
 import 'maplibre-gl/dist/maplibre-gl.css'
 import { useEffect, useEffectEvent, useRef } from 'react'
@@ -8,15 +10,27 @@ type BaseMapProps = Readonly<{
   styleUrl: string
   initialBounds: Bounds
   ariaLabel: string
+  layers?: LayersList
+  onEmptyClick?: () => void
   onReady?: (map: MapLibreMap) => void
   className?: string
 }>
 
-export default function BaseMap({ styleUrl, initialBounds, ariaLabel, onReady, className }: BaseMapProps) {
+export default function BaseMap({
+  styleUrl,
+  initialBounds,
+  ariaLabel,
+  layers,
+  onEmptyClick,
+  onReady,
+  className,
+}: BaseMapProps) {
   const containerRef = useRef<HTMLDivElement>(null)
+  const overlayRef = useRef<MapLibreOverlay | null>(null)
 
-  // Lets the effect call the latest onReady without re-creating the map when it changes.
+  // Let the effect call the latest callbacks without re-creating the map when they change.
   const handleReady = useEffectEvent((map: MapLibreMap) => onReady?.(map))
+  const handleEmptyClick = useEffectEvent(() => onEmptyClick?.())
 
   useEffect(() => {
     const container = containerRef.current
@@ -29,12 +43,29 @@ export default function BaseMap({ styleUrl, initialBounds, ariaLabel, onReady, c
       fitBoundsOptions: { padding: 24 },
     })
     map.addControl(new NavigationControl(), 'top-right')
+
+    const overlay = new MapLibreOverlay({
+      interleaved: true,
+      onClick: (info) => {
+        if (!info.picked) handleEmptyClick()
+      },
+      getCursor: () => 'default',
+    })
+    map.addControl(overlay)
+    overlayRef.current = overlay
     map.once('load', () => handleReady(map))
 
-    return () => map.remove()
+    return () => {
+      overlayRef.current = null
+      map.remove()
+    }
     // Created once per mount: styleUrl and initialBounds are read only at creation.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
+
+  useEffect(() => {
+    overlayRef.current?.setProps({ layers: layers ?? [] })
+  }, [layers])
 
   return <div ref={containerRef} role="region" aria-label={ariaLabel} className={className} />
 }

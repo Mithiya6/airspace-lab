@@ -66,12 +66,12 @@ Keep these in **one TypeScript module** (e.g. `src/map/palette.ts`), exported as
 
 | Name | Hex | Contrast on map land `#0f1b2d` | Use |
 | --- | --- | --- | --- |
-| `aircraft` | `#e2e8f0` | 14.0:1 | Aircraft icon fill |
-| `aircraftHalo` | `#0b1220` | — | 1 px outline so icons read over bright features |
+| `aircraft` | `#facc15` | 11.3:1 | Aircraft icon fill (plane silhouette with drop shadow) |
+| `aircraftOutline` | `#0b1220` | — | 1.5 px outline so icons read over bright features |
 | `classB` | `#60a5fa` | 6.8:1 | Class B outline; fill at 6 % alpha |
 | `classCD` | `#e879f9` | 7.0:1 | Class C / D outline; fill at 5 % alpha |
 | `tfr` | `#f87171` | 6.3:1 | TFR outline + hatched fill |
-| `selection` | `#fbbf24` | 10.4:1 | Selected feature ring (4 px) |
+| `selection` | `#38bdf8` | 8.1:1 | Selected aircraft (drawn larger, in cyan) and other selected features — stands apart from yellow aircraft |
 | `uasCeiling0` | `#f87171` @ 20 % | — | UAS grid cell, 0 ft |
 | `uasCeiling100` | `#fbbf24` @ 14 % | — | UAS grid cell, 100 ft |
 | `uasCeiling200plus` | `#facc15` @ 7 % | — | UAS grid cell, 200 ft and above |

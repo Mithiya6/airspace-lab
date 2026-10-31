@@ -2,17 +2,11 @@ import type { ComponentProps } from 'react'
 import { cn } from './cn.ts'
 
 type SwitchProps = Omit<ComponentProps<'button'>, 'onClick' | 'onChange' | 'children' | 'role' | 'type'> & {
-  /** Visible text, also the accessible name — required so a switch can never be unnamed. */
   label: string
   checked: boolean
   onCheckedChange: (checked: boolean) => void
 }
 
-/**
- * On/off control that applies immediately. Controlled only: the parent owns `checked`,
- * so layer visibility has a single source of truth.
- * Built on <button> to get Tab, Space, Enter and `disabled` natively.
- */
 export function Switch({ label, checked, onCheckedChange, className, ...props }: SwitchProps) {
   return (
     <button
