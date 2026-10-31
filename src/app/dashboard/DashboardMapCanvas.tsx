@@ -3,6 +3,7 @@ import { aircraftLabel, useAircraftSelection, useTraffic } from '../../features/
 import { type AircraftHover, createAircraftLayers } from '../../features/traffic/map.ts'
 import BaseMap from '../../map/BaseMap.tsx'
 import { activeRegion } from '../../shared/config/region.ts'
+import { useLayerVisibility } from './layerVisibilityStore.ts'
 
 const DARK_STYLE_URL = 'https://tiles.openfreemap.org/styles/dark'
 
@@ -10,11 +11,15 @@ export default function DashboardMapCanvas() {
   const { data } = useTraffic()
   const selectedId = useAircraftSelection((s) => s.selectedId)
   const select = useAircraftSelection((s) => s.select)
+  const showTraffic = useLayerVisibility((s) => s.visible.traffic)
   const [hover, setHover] = useState<AircraftHover | null>(null)
 
   const layers = useMemo(
-    () => createAircraftLayers(data?.aircraft ?? [], { selectedId, onSelect: select, onHover: setHover }),
-    [data, selectedId, select],
+    () =>
+      showTraffic
+        ? createAircraftLayers(data?.aircraft ?? [], { selectedId, onSelect: select, onHover: setHover })
+        : [],
+    [showTraffic, data, selectedId, select],
   )
 
   return (
@@ -27,7 +32,7 @@ export default function DashboardMapCanvas() {
         onEmptyClick={() => select(null)}
         className="h-full w-full"
       />
-      {hover && (
+      {showTraffic && hover && (
         // Mouse-only hint; the same data is in the Details panel and the aircraft list.
         <div
           aria-hidden="true"

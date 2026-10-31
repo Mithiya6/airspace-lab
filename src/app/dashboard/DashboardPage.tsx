@@ -2,16 +2,20 @@ import { Layers } from 'lucide-react'
 import { useState } from 'react'
 import { AircraftDetails, AircraftList, TrafficStatus, useAircraftSelection } from '../../features/traffic/index.ts'
 import { Button } from '../../shared/ui/Button.tsx'
+import { Switch } from '../../shared/ui/Switch.tsx'
 import { Tab, TabList, TabPanel, Tabs } from '../../shared/ui/Tabs.tsx'
 import { ApiStatus } from '../ApiStatus.tsx'
 import { DashboardLayout } from './DashboardLayout.tsx'
 import { DashboardMap } from './DashboardMap.tsx'
+import { useLayerVisibility } from './layerVisibilityStore.ts'
 
 export default function DashboardPage() {
   const [isStartPanelOpen, setIsStartPanelOpen] = useState(false)
   // Details is open exactly when something is selected — no separate "isOpen" state to keep in sync.
   const selectedId = useAircraftSelection((s) => s.selectedId)
   const select = useAircraftSelection((s) => s.select)
+  const showTraffic = useLayerVisibility((s) => s.visible.traffic)
+  const setLayerVisible = useLayerVisibility((s) => s.setVisible)
 
   return (
     <DashboardLayout
@@ -38,7 +42,12 @@ export default function DashboardPage() {
               <Tab id="traffic">Traffic</Tab>
             </TabList>
             <TabPanel id="layers">
-              <p className="text-fg-muted">Layer controls will appear here.</p>
+              <Switch
+                label="Live traffic"
+                checked={showTraffic}
+                onCheckedChange={(checked) => setLayerVisible('traffic', checked)}
+                className="w-full"
+              />
             </TabPanel>
             <TabPanel id="traffic">
               <AircraftList />
