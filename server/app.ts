@@ -1,6 +1,7 @@
 import { Hono } from 'hono'
 import type { ApiError } from '@common/error.ts'
 import type { HealthResponse } from '@common/health.ts'
+import { fixtureTrafficProvider } from './providers/fixture/index.ts'
 
 /** The HTTP app, kept separate from the Node listener so tests can call app.request(). */
 export const app = new Hono().basePath('/api')
@@ -8,6 +9,10 @@ export const app = new Hono().basePath('/api')
 app.get('/health', (c) => {
   const body: HealthResponse = { status: 'ok', time: new Date().toISOString() }
   return c.json(body)
+})
+
+app.get('/traffic', async (c) => {
+  return c.json(await fixtureTrafficProvider.getSnapshot())
 })
 
 app.notFound((c) => {
