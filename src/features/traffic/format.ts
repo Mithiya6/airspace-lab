@@ -21,6 +21,14 @@ export function formatTrack(a: Aircraft): string | null {
   return a.trackDeg === null ? null : `${whole.format(a.trackDeg)}°`
 }
 
+// ATC data-block style: callsign, altitude in hundreds of feet, speed. "UPS948 007 141kt".
+export function formatDataTag(a: Aircraft): string {
+  if (a.onGround) return `${aircraftLabel(a)} GND`
+  const alt = a.altitudeM === null ? '---' : String(Math.round(metresToFeet(a.altitudeM) / 100)).padStart(3, '0')
+  const speed = a.groundSpeedMps === null ? '' : ` ${Math.round(mpsToKnots(a.groundSpeedMps))}kt`
+  return `${aircraftLabel(a)} ${alt}${speed}`
+}
+
 export function formatVerticalRate(a: Aircraft): string | null {
   return a.verticalRateMps === null ? null : `${signedWhole.format(mpsToFeetPerMinute(a.verticalRateMps))} ft/min`
 }

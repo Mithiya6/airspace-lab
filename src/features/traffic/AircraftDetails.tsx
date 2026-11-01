@@ -1,39 +1,60 @@
-import type { Aircraft } from '@common/aircraft.ts'
+import { ALTITUDE_BANDS, altitudeBand } from './altitude.ts'
 import { formatAltitude, formatGroundSpeed, formatTrack, formatVerticalRate } from './format.ts'
-import { useAircraftSelection } from './selectionStore.ts'
-import { useTraffic } from './useTraffic.ts'
+import { useSelectedAircraft } from './useSelectedAircraft.ts'
 
-function rows(a: Aircraft): [label: string, value: string | null][] {
-  return [
-    ['Callsign', a.callsign],
-    ['Registration', a.registration],
-    ['Type', a.typeCode],
-    ['ICAO address', a.icao24],
-    ['Altitude', formatAltitude(a)],
-    ['Ground speed', formatGroundSpeed(a)],
-    ['Track', formatTrack(a)],
-    ['Vertical rate', formatVerticalRate(a)],
-    ['Position', `${a.position[1].toFixed(4)}, ${a.position[0].toFixed(4)}`],
-  ]
+function Value({ value }: { value: string | null }) {
+  return value === null ? <span className="text-fg-muted">—</span> : <>{value}</>
 }
 
 export function AircraftDetails() {
-  const selectedId = useAircraftSelection((s) => s.selectedId)
-  const { data } = useTraffic()
-  const aircraft = data?.aircraft.find((a) => a.icao24 === selectedId)
+  const aircraft = useSelectedAircraft()
 
   if (!aircraft) {
     return <p className="text-fg-muted">This aircraft is no longer being tracked.</p>
   }
 
+  const band = ALTITUDE_BANDS.find((b) => b.band === altitudeBand(aircraft))?.label ?? null
+  const [lng, lat] = aircraft.position
+  const headline = [
+    ['Altitude', formatAltitude(aircraft)],
+    ['Speed', formatGroundSpeed(aircraft)],
+    ['Track', formatTrack(aircraft)],
+  ] as const
+  const facts = [
+    ['Vertical rate', formatVerticalRate(aircraft)],
+    ['Altitude band', band],
+    ['Position', `${lat.toFixed(4)}, ${lng.toFixed(4)}`],
+  ] as const
+
   return (
-    <dl className="grid grid-cols-2 gap-x-4 gap-y-3">
-      {rows(aircraft).map(([label, value]) => (
-        <div key={label}>
-          <dt className="text-xs text-fg-muted">{label}</dt>
-          <dd className={value === null ? 'text-fg-muted' : 'font-mono'}>{value ?? 'Unknown'}</dd>
-        </div>
-      ))}
-    </dl>
+    <div className="flex flex-col gap-4">
+      <p className="text-fg-muted">
+        <span className="font-mono">{aircraft.typeCode ?? 'Unknown type'}</span> ·{' '}
+        <span className="font-mono">{aircraft.registration ?? '—'}</span> · ICAO{' '}
+        <span className="font-mono">{aircraft.icao24}</span>
+      </p>
+
+      <dl className="m-0 grid grid-cols-3 rounded-control bg-canvas">
+        {headline.map(([label, value], i) => (
+          <div key={label} className={`px-3 py-2 ${i > 0 ? 'border-s border-line' : ''}`}>
+            <dt className="text-xs text-fg-muted">{label}</dt>
+            <dd className="m-0 font-mono text-base tabular-nums">
+              <Value value={value} />
+            </dd>
+          </div>
+        ))}
+      </dl>
+
+      <dl className="m-0 grid grid-cols-[auto_1fr] gap-x-4 gap-y-2">
+        {facts.map(([label, value]) => (
+          <div key={label} className="contents">
+            <dt className="text-fg-muted">{label}</dt>
+            <dd className="m-0 text-end font-mono tabular-nums">
+              <Value value={value} />
+            </dd>
+          </div>
+        ))}
+      </dl>
+    </div>
   )
 }

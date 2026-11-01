@@ -6,32 +6,32 @@
   /* Remove Tailwind's default palette: only these tokens exist. */
   --color-*: initial;
 
-  /* Surfaces */
-  --color-canvas: #070b14;
-  --color-surface: #0e1628;
-  --color-raised: #111a2e;
-  --color-header: #0b1220;
+  /* Surfaces: true neutral darks, so the map's colours carry the meaning. */
+  --color-canvas: #0c0c0f;
+  --color-surface: #121214;
+  --color-raised: #1b1b1f;
+  --color-header: #121214;
 
   /* Text */
-  --color-fg: #e2e8f0;
-  --color-fg-muted: #94a3b8;
+  --color-fg: #f4f4f5;
+  --color-fg-muted: #a3a4aa;
 
   /* Lines and controls */
-  --color-line: #1f2a44;
-  --color-control: #64748b;
+  --color-line: #26262b;
+  --color-control: #6b6b73;
 
   /* Accent and states */
   --color-accent: #38bdf8;
   --color-accent-hover: #7dd3fc;
   --color-on-accent: #04121f;
-  --color-accent-soft: #0c2a3d;
+  --color-accent-soft: #10283a;
   --color-accent-soft-fg: #bae6fd;
   --color-focus: #7dd3fc;
   --color-live: #4ade80;
   --color-danger: #f87171;
-  --color-warn-bg: #3b2a06;
-  --color-warn-fg: #fde68a;
-  --color-warn-line: #78560f;
+  --color-warn-bg: #2a2416;
+  --color-warn-fg: #d9a441;
+  --color-warn-line: #4a3c1a;
 
   /* Typography */
   --font-sans: 'IBM Plex Sans', system-ui, sans-serif;
@@ -39,16 +39,17 @@
 
   /* Shape */
   --radius-control: 8px;
-  --radius-panel: 10px;
+  --radius-panel: 12px;
+
+  /* Only for things that really float over the map. */
+  --shadow-float: 0 16px 40px rgb(0 0 0 / 0.45);
 }
 
 /* Layout sizes: plain variables, used as w-(--panel-start-w) etc. */
 :root {
   color-scheme: dark;
-  --header-h: 3.5rem;
-  --statusbar-h: 2rem;
-  --panel-start-w: 18.75rem;
-  --panel-end-w: 21.25rem;
+  --panel-start-w: 20rem;
+  --panel-end-w: 20rem;
 }
 
 @layer base {

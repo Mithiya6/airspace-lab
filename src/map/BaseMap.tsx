@@ -13,8 +13,17 @@ type BaseMapProps = Readonly<{
   layers?: LayersList
   onEmptyClick?: () => void
   onReady?: (map: MapLibreMap) => void
+  onViewChange?: (bounds: Bounds) => void
   className?: string
 }>
+
+function visibleBounds(map: MapLibreMap): Bounds {
+  const b = map.getBounds()
+  return [
+    [b.getWest(), b.getSouth()],
+    [b.getEast(), b.getNorth()],
+  ]
+}
 
 export default function BaseMap({
   styleUrl,
@@ -23,6 +32,7 @@ export default function BaseMap({
   layers,
   onEmptyClick,
   onReady,
+  onViewChange,
   className,
 }: BaseMapProps) {
   const containerRef = useRef<HTMLDivElement>(null)
@@ -31,6 +41,7 @@ export default function BaseMap({
   // Let the effect call the latest callbacks without re-creating the map when they change.
   const handleReady = useEffectEvent((map: MapLibreMap) => onReady?.(map))
   const handleEmptyClick = useEffectEvent(() => onEmptyClick?.())
+  const handleViewChange = useEffectEvent((map: MapLibreMap) => onViewChange?.(visibleBounds(map)))
 
   useEffect(() => {
     const container = containerRef.current
@@ -42,7 +53,7 @@ export default function BaseMap({
       bounds: initialBounds,
       fitBoundsOptions: { padding: 24 },
     })
-    map.addControl(new NavigationControl(), 'top-right')
+    map.addControl(new NavigationControl(), 'bottom-right')
 
     const overlay = new MapLibreOverlay({
       interleaved: true,
@@ -53,7 +64,12 @@ export default function BaseMap({
     })
     map.addControl(overlay)
     overlayRef.current = overlay
-    map.once('load', () => handleReady(map))
+    map.once('load', () => {
+      handleReady(map)
+      handleViewChange(map)
+    })
+    // moveend fires once when a pan or zoom settles, not on every frame.
+    map.on('moveend', () => handleViewChange(map))
 
     return () => {
       overlayRef.current = null

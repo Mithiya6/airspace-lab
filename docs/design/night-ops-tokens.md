@@ -3,6 +3,9 @@
 The visual direction for Airspace Lab: a dark operations-room UI where aircraft, airspace and selection
 colours carry the information and the chrome stays quiet.
 
+**2026-11 restyle:** the grounds moved from navy to true neutral darks, so the map's colours (aircraft by
+altitude, airspace by class) are the only colour on screen. Navy grounds read as a generated-dashboard default.
+
 - **Theme name:** `night` (default). Later themes (e.g. `contrast`) override the same token names.
 - **Colour scheme:** dark only (`color-scheme: dark`).
 - **Contrast target:** WCAG 2.2 AA — text ≥ 4.5:1, large text and UI parts needed to identify a control or
@@ -16,17 +19,17 @@ Tailwind v4 turns `--color-<name>` into utilities: `bg-<name>`, `text-<name>`, `
 
 | Token | Value | Use | Example utility |
 | --- | --- | --- | --- |
-| `--color-canvas` | `#070b14` | App background behind everything | `bg-canvas` |
-| `--color-surface` | `#0e1628` | Panels (Layers, Details), status bar | `bg-surface` |
-| `--color-raised` | `#111a2e` | Header fields, inputs, cards inside panels | `bg-raised` |
-| `--color-header` | `#0b1220` | Header bar, `<dl>` boxes | `bg-header` |
+| `--color-canvas` | `#0c0c0f` | App background, map water | `bg-canvas` |
+| `--color-surface` | `#121214` | Floating panels, search, toolbar | `bg-surface` |
+| `--color-raised` | `#1b1b1f` | Hover, pressed tool, wells inside panels | `bg-raised` |
+| `--color-header` | `#121214` | Same as surface since the header became a floating bar | `bg-header` |
 
 ### Text
 
 | Token | Value | On `surface` | Use |
 | --- | --- | --- | --- |
-| `--color-fg` | `#e2e8f0` | 14.6:1 | Primary text |
-| `--color-fg-muted` | `#94a3b8` | 7.0:1 | Labels, sources, timestamps |
+| `--color-fg` | `#f4f4f5` | 17.0:1 | Primary text |
+| `--color-fg-muted` | `#a3a4aa` | 7.5:1 | Labels, sources, timestamps |
 
 > Don't add a dimmer text colour. `fg-muted` is the floor for any text, even 11 px attribution.
 
@@ -34,8 +37,8 @@ Tailwind v4 turns `--color-<name>` into utilities: `bg-<name>`, `text-<name>`, `
 
 | Token | Value | On `surface` | Use |
 | --- | --- | --- | --- |
-| `--color-line` | `#1f2a44` | 1.3:1 | **Decorative** dividers only (panel edges, list separators) |
-| `--color-control` | `#64748b` | 3.8:1 | Borders of inputs/buttons, switch track when **off** — must meet 3:1 |
+| `--color-line` | `#26262b` | 1.2:1 | **Decorative** dividers only (panel edges, list separators) |
+| `--color-control` | `#6b6b73` | 3.5:1 | Borders of inputs/buttons, switch track when **off** — must meet 3:1 |
 
 > Why two? A divider is decoration (no contrast rule). An input's border is how you *find* the input,
 > so it falls under SC 1.4.11 (3:1).
@@ -44,20 +47,20 @@ Tailwind v4 turns `--color-<name>` into utilities: `bg-<name>`, `text-<name>`, `
 
 | Token | Value | Contrast | Use |
 | --- | --- | --- | --- |
-| `--color-accent` | `#38bdf8` | 8.4:1 on surface | Active tab underline, switch **on**, links, primary button |
+| `--color-accent` | `#38bdf8` | 8.7:1 on surface | Active tab underline, switch **on**, links, primary button |
 | `--color-accent-hover` | `#7dd3fc` | — | Hover of accent elements |
 | `--color-on-accent` | `#04121f` | 8.8:1 on accent | Text/icon/knob **on** an accent background |
-| `--color-accent-soft` | `#0c2a3d` | — | Chip / selected-row background |
-| `--color-accent-soft-fg` | `#bae6fd` | 11.2:1 on accent-soft | Text on `accent-soft` |
-| `--color-focus` | `#7dd3fc` | 10.8:1 on surface | Focus ring (`focus-visible:ring-2 ring-focus`) |
-| `--color-live` | `#4ade80` | 10.4:1 on surface | "Live" dot, API online |
-| `--color-danger` | `#f87171` | 6.5:1 on surface | Errors, API unavailable |
-| `--color-warn-bg` | `#3b2a06` | — | "Not for operational use", "Demo data" background |
-| `--color-warn-fg` | `#fde68a` | 11.1:1 on warn-bg | Text on `warn-bg` |
-| `--color-warn-line` | `#78560f` | — | Border of warning badges |
+| `--color-accent-soft` | `#10283a` | — | Chip / selected-row background |
+| `--color-accent-soft-fg` | `#bae6fd` | 11.4:1 on accent-soft | Text on `accent-soft` |
+| `--color-focus` | `#7dd3fc` | 11.2:1 on surface | Focus ring (`focus-visible:ring-2 ring-focus`) |
+| `--color-live` | `#4ade80` | 10.7:1 on surface | "Live" dot, API online |
+| `--color-danger` | `#f87171` | 6.8:1 on surface | Errors, API unavailable |
+| `--color-warn-bg` | `#2a2416` | — | "Not for operational use", "Demo data" background |
+| `--color-warn-fg` | `#d9a441` | 6.9:1 on warn-bg | Text on `warn-bg` |
+| `--color-warn-line` | `#4a3c1a` | — | Border of warning badges |
 
 **Switch rule (from the contrast check):** the knob is `on-accent` (dark) when on, `fg` (light) when off.
-A white knob on the cyan track is only 2.1:1 and fails 1.4.11. Off track = `control` (knob on it: 3.9:1).
+A white knob on the cyan track is only 2.1:1 and fails 1.4.11. Off track = `control` (knob on it: 4.8:1).
 
 ## 2. Map palette (TypeScript, not CSS)
 
