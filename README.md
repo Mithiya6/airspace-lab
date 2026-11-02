@@ -1,22 +1,58 @@
 # Airspace Lab
 
-A portfolio Unmanned Traffic Management (UTM) web platform built from scratch on open data:
-live air traffic on an accessible map, with a small backend-for-frontend (BFF) in front of public data sources.
+**Live demo: [airspace-lab.mithiya.workers.dev](https://airspace-lab.mithiya.workers.dev)**
 
-> Personal project. It uses only public UTM concepts and open data (e.g. adsb.lol, OpenSky) and is not
-> affiliated with any employer or commercial UTM product.
+An airspace-awareness map for the San Francisco Bay Area, built from scratch on open data. It shows live air
+traffic coloured by altitude, with a focus on low-altitude traffic (below 1,000 ft), where drones fly.
 
-## Stack
+> **Not for operational use.** A personal portfolio project. It uses only public Unmanned Traffic Management (UTM)
+> concepts and open data, and is not affiliated with any employer or commercial UTM product.
 
-| Layer   | Choice                                                                    |
-| ------- | ------------------------------------------------------------------------- |
-| Client  | Vite, React 19, TypeScript (strict), React Router, Tailwind CSS           |
-| State   | TanStack Query (server state), Zustand (UI state)                         |
-| Map     | MapLibre GL JS + deck.gl (`@deck.gl/maplibre`) — no access token          |
-| BFF     | Hono on Node (`server/`), same-origin `/api`                              |
-| Shared  | zod schemas in `common/`, imported by client and server (`@common`) |
-| Testing | Vitest, React Testing Library, MSW; Cypress + cypress-axe (planned)       |
-| CI      | GitHub Actions: typecheck, lint, test, build                              |
+![Airspace Lab: live Bay Area traffic coloured by altitude, with the Airspace panel and an aircraft's details](docs/images/airspace-lab.png)
+
+## What it does
+
+- **Live traffic** from adsb.lol, refreshed every 10 s and paused while the tab is hidden.
+- **Altitude colours and tails:** yellow when low, pale when high, grey on the ground; each aircraft draws a
+  2-minute tail along its track.
+- **Search** by callsign, registration, aircraft type or ICAO address. Picking a result selects the aircraft and flies the map to it.
+- **Details card** for the selected aircraft: altitude, speed, track, vertical rate, position.
+- **Airspace panel:** counts for the visible map area and a watch list of aircraft below 1,000 ft, lowest first.
+- **Map-first layout:** the map fills the screen; panels float over it and stay hidden until asked for. On phones
+  they become bottom sheets.
+
+## Key decisions
+
+| Decision | Why | Trade-off |
+| --- | --- | --- |
+| **Backend-for-frontend (Hono)** in front of every data source | The browser only calls its own `/api`. Upstream quirks, units and validation stay on the server, and a future API key never reaches the client. | One more moving part than calling adsb.lol from the browser. |
+| **`TrafficProvider` interface** with `adsblol` and `fixture` implementations, injected into `createApp()` | Swap sources without touching routes; tests inject fakes; `fixture` gives an offline demo. | A small abstraction to maintain. |
+| **Region allow-list** (`?region=sfbay`), not a free bounding box | A client can never ask the server to fetch the whole world. | Adding a region is a code change in `common/regions.ts`. |
+| **Shared zod schemas** in `common/` | One definition gives the server's validation and the client's types. Upstream data is validated item by item; bad items are dropped, not fatal. | zod ships in both bundles. |
+| **SI units internally** (metres, m/s), converted only for display | No mixed-unit bugs in the data path. | Every display needs a formatter. |
+| **5 s shared in-flight cache** in the adsb.lol provider | However many visitors, the server calls adsb.lol at most about once per 5 s per instance. Failures are not cached. | Data can be up to 5 s older than upstream. |
+| **MapLibre + deck.gl** (interleaved) | Open-source basemap with no access token; deck.gl draws thousands of aircraft on the GPU. | Two libraries in the map chunk, so it is lazy-loaded. |
+| **Search instead of a full aircraft list** | A list does not scale past a few hundred aircraft; search plus the watch list stays useful at any size. | Aircraft on the map are not keyboard-reachable; search and the watch list are the accessible path. |
+| **Cloudflare Workers** for hosting | Hono runs there unchanged; one Worker serves the page and `/api` on one origin; no cold starts on the free plan. | A separate entry (`server/worker.ts`) and tsconfig for the Workers runtime. |
+| **Strict CSP** with a hash for React Aria's one injected style rule | No `'unsafe-inline'` anywhere. | The hash must be updated if React Aria changes that rule (the browser console names the new one). |
+| **Per-IP rate limit** on `/api` (120 requests/min) | One client cannot use up the free request allowance for everyone. | Counts are per Cloudflare location and approximate; a strict global quota would need Durable Objects. |
+
+## Architecture
+
+```
+Browser (React SPA)
+  │  same origin: /, /assets/*, /api/*
+  ▼
+Cloudflare Worker ──── static assets (dist/, with security headers from public/_headers)
+  │  /api/* only
+  ▼
+Hono app (server/app.ts) ── security headers ── rate limit ── routes
+  │
+  ▼
+TrafficProvider ── adsblol (live) │ fixture (offline)
+```
+
+Locally, `npm run dev` runs the same Hono app on Node, and Vite proxies `/api` to it.
 
 ## Getting started
 
@@ -28,51 +64,81 @@ cp .env.example .env   # optional; defaults work out of the box
 npm run dev            # web on http://localhost:3000, BFF on http://localhost:8787
 ```
 
-In dev, Vite proxies `/api/*` to the BFF, so the browser only ever talks to its own origin.
+Offline demo data instead of live traffic: set `TRAFFIC_PROVIDER=fixture` in `.env`.
 
 ## Scripts
 
-| Script              | What it does                                        |
-| ------------------- | --------------------------------------------------- |
-| `npm run dev`       | Vite + BFF together (via `concurrently`)            |
-| `npm run dev:web`   | Vite only                                           |
-| `npm run dev:bff`   | BFF only, restarts on change (`tsx watch`)          |
-| `npm run typecheck` | `tsc -b` across app, server and tooling projects    |
-| `npm run lint`      | ESLint                                              |
-| `npm test`          | Vitest, single run (`npm run test:watch` to watch)  |
-| `npm run build`     | Typecheck + production client build into `dist/`    |
+| Script | What it does |
+| --- | --- |
+| `npm run dev` | Vite + BFF on Node together |
+| `npm run dev:web` / `npm run dev:bff` | Vite only / BFF only (restarts on change) |
+| `npm run dev:worker` | Build, then run the production Worker locally (`wrangler dev`) |
+| `npm run typecheck` | `tsc -b` across app, server, Worker and tooling projects |
+| `npm run lint` | ESLint |
+| `npm test` | Vitest, single run (`npm run test:watch` to watch) |
+| `npm run build` | Typecheck + production build into `dist/` |
+| `npm run types:worker` | Regenerate Worker types after changing `wrangler.jsonc` |
+| `npm run deploy` | Build and deploy to Cloudflare Workers |
 
 ## Project layout
 
 ```
-common/             zod schemas + inferred types shared by client and server
-  regions.ts        region ids, names, data bounds (env only selects which one)
-server/             Hono BFF (app.ts = routes, index.ts = Node listener, env.ts = validated config)
+common/             zod schemas + types shared by client and server (aircraft, units, regions, geo, errors)
+server/
+  app.ts            Hono routes, security headers, rate limiting (runtime-agnostic)
+  index.ts          Node entry for local dev
+  worker.ts         Cloudflare Workers entry
+  env.ts            validated server config
+  providers/        TrafficProvider interface + adsblol and fixture providers
 src/
-  app/              routing, providers, dashboard page
-  api/              typed calls to our BFF only (health.ts now; traffic.ts later)
-  features/<name>/  one folder per feature; public API via index.ts; features never import each other
-  map/              map engine (MapLibre + deck.gl lifecycle)
-  shared/           ui, units, hooks, config (validated client env)
-  test/             Vitest setup, MSW server + handlers, render helpers
+  app/              routing, providers, dashboard (layout, map wiring, stores)
+  api/              typed calls to our BFF only
+  features/<name>/  one folder per feature, public API via index.ts; features never import each other
+  map/              generic map engine (MapLibre + deck.gl lifecycle, palette)
+  shared/           UI primitives, units, hooks, config
+  test/             Vitest setup, MSW server + handlers
+public/_headers     CSP and other security headers for the page
+wrangler.jsonc      Worker config: assets, rate limit, variables
 ```
 
 ## Environment variables
 
-See [.env.example](.env.example). Server variables are validated in `server/env.ts`; client variables
-(`VITE_*`, which are **public** — bundled into the browser) are validated in `src/shared/config/env.ts`.
-Secrets only ever go in server variables.
+See [.env.example](.env.example). Server variables are validated in `server/env.ts`. Client variables (`VITE_*`)
+are **public**, because they are bundled into the browser, and are validated in `src/shared/config/env.ts`.
+Secrets only ever go in server variables. On Cloudflare, Worker variables are set in `wrangler.jsonc`, and local
+overrides for `wrangler dev` go in `.dev.vars` (git-ignored).
+
+## Quality
+
+- **TypeScript strict**, including `noUncheckedIndexedAccess` and `exactOptionalPropertyTypes`; no `any`.
+- **Tests:** Vitest + React Testing Library + MSW on the client; the Hono app is tested in-process with injected
+  providers and limiters.
+- **Accessibility:** landmarks, a single `h1`, keyboard-first search (React Aria ComboBox), logical tab order
+  with the map last, reduced motion respected when flying the map, and every figure in a monospaced font.
+- **Performance:** the map and the search are lazy-loaded chunks; hashed assets are cached for a year.
+- **CI** (GitHub Actions): typecheck, lint, test, build.
+
+## Data sources and licences
+
+| Source | Used for | Licence |
+| --- | --- | --- |
+| [adsb.lol](https://adsb.lol) | Live aircraft positions | Data © adsb.lol contributors, [ODbL](https://opendatacommons.org/licenses/odbl/) |
+| [OpenFreeMap](https://openfreemap.org) | Basemap tiles and style | Tiles © OpenMapTiles, data © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors (ODbL) |
+| [MapLibre GL JS](https://maplibre.org), [deck.gl](https://deck.gl) | Map rendering | BSD-3-Clause, MIT |
+| IBM Plex Sans, JetBrains Mono (via Fontsource) | Fonts | SIL Open Font License 1.1 |
 
 ## Docs
 
 | Document | Purpose |
 | --- | --- |
-| [docs/design/night-ops-tokens.md](docs/design/night-ops-tokens.md) | Colour, type, layout tokens |
-| [docs/learning/M0-foundation-log.md](docs/learning/M0-foundation-log.md) | How M0 was built and why |
-
-Folder rules live in the **Project layout** section above. A longer architecture page can be added later if you want it.
+| [docs/design/night-ops-tokens.md](docs/design/night-ops-tokens.md) | Colour, type and layout tokens |
+| [docs/learning/M0-foundation-log.md](docs/learning/M0-foundation-log.md) | How the foundation was built and why |
 
 ## Roadmap
 
 - **M0 — Foundation:** tooling, BFF, shared types, env validation, tests, CI. ✅
-- **M1 — Live traffic:** live aircraft on the map with an accessible list view.
+- **M1 — Live traffic:** live aircraft on a map-first dashboard, search, details, airspace panel, deployed. ✅
+- **M2 — Airspace:** FAA Class B/C/D airspace on the map, and which airspace an aircraft is inside.
+- **M3 — Airports and weather:** airports and METAR observations.
+- **M4 — 3D:** airspace volumes and terrain.
+- **M5 — Drone check:** click a point to see the UAS Facility Map ceiling and the restrictions that apply there.

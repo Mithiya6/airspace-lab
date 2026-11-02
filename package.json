@@ -11,6 +11,9 @@
     "dev:web": "vite",
     "dev:bff": "tsx watch --tsconfig tsconfig.server.json --env-file-if-exists=.env server/index.ts",
     "start:bff": "tsx --tsconfig tsconfig.server.json --env-file-if-exists=.env server/index.ts",
+    "dev:worker": "npm run build && wrangler dev",
+    "types:worker": "wrangler types",
+    "deploy": "npm run build && wrangler deploy",
     "build": "tsc -b && vite build",
     "typecheck": "tsc -b",
     "lint": "eslint .",
@@ -60,6 +63,7 @@
     "typescript": "~6.0.3",
     "typescript-eslint": "^8.71.2",
     "vite": "^8.3.4",
-    "vitest": "^5.0.5"
+    "vitest": "^5.0.5",
+    "wrangler": "^4.153.0"
   }
 }

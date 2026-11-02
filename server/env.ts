@@ -19,5 +19,3 @@ export function parseServerEnv(source: Record<string, string | undefined>): Serv
   }
   return result.data
 }
-
-export const env = parseServerEnv(process.env)

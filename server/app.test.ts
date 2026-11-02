@@ -65,6 +65,34 @@ describe('BFF', () => {
     expect(body.error.message).not.toContain('secret')
   })
 
+  it.each(['/api/health', '/api/nope'])('%s sends security headers', async (path) => {
+    const res = await app.request(path)
+
+    expect(res.headers.get('x-content-type-options')).toBe('nosniff')
+    expect(res.headers.get('content-security-policy')).toBe("default-src 'none'; frame-ancestors 'none'")
+  })
+
+  it('asks the rate limiter with the client IP and lets allowed requests through', async () => {
+    const rateLimit = vi.fn(() => Promise.resolve(true))
+    const res = await createApp({ trafficProvider: fixtureTrafficProvider, rateLimit }).request('/api/health', {
+      headers: { 'cf-connecting-ip': '203.0.113.7' },
+    })
+
+    expect(res.status).toBe(200)
+    expect(rateLimit).toHaveBeenCalledWith('203.0.113.7')
+  })
+
+  it('a client over the limit gets a 429 rate_limited with Retry-After', async () => {
+    const getSnapshot = vi.fn(fixtureTrafficProvider.getSnapshot)
+    const limited = createApp({ trafficProvider: { getSnapshot }, rateLimit: () => Promise.resolve(false) })
+    const res = await limited.request('/api/traffic?region=sfbay')
+
+    expect(res.status).toBe(429)
+    expect(res.headers.get('retry-after')).toBe('60')
+    expect(ApiError.parse(await res.json()).error.code).toBe('rate_limited')
+    expect(getSnapshot).not.toHaveBeenCalled()
+  })
+
   it('unknown routes return a 404 ApiError', async () => {
     const res = await app.request('/api/nope')
 

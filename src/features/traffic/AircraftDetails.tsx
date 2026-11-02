@@ -34,11 +34,12 @@ export function AircraftDetails() {
         <span className="font-mono">{aircraft.icao24}</span>
       </p>
 
-      <dl className="m-0 grid grid-cols-3 rounded-control bg-canvas">
+      {/* Columns size to their values, so "45,000 ft" or "On ground" never wraps in the 320 px panel. */}
+      <dl className="m-0 grid grid-cols-[auto_auto_auto] rounded-control bg-canvas">
         {headline.map(([label, value], i) => (
           <div key={label} className={`px-3 py-2 ${i > 0 ? 'border-s border-line' : ''}`}>
             <dt className="text-xs text-fg-muted">{label}</dt>
-            <dd className="m-0 font-mono text-base tabular-nums">
+            <dd className="m-0 whitespace-nowrap font-mono text-base tabular-nums">
               <Value value={value} />
             </dd>
           </div>

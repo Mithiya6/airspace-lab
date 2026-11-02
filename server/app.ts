@@ -1,4 +1,5 @@
 import { Hono } from 'hono'
+import { secureHeaders } from 'hono/secure-headers'
 import type { ApiError } from '@common/error.ts'
 import type { HealthResponse } from '@common/health.ts'
 import { REGION_IDS, REGIONS } from '@common/regions.ts'
@@ -7,13 +8,31 @@ import { type TrafficProvider, UpstreamError } from './providers/TrafficProvider
 
 type AppDeps = {
   trafficProvider: TrafficProvider
+  /** Resolves false when this client is over its limit. Without one, nothing is limited (local dev). */
+  rateLimit?: (key: string) => Promise<boolean>
 }
+
+const RETRY_AFTER_SECONDS = 60
 
 // A known region id, not a free bbox, so a client can never ask for the whole world.
 const TrafficQuery = z.object({ region: z.enum(REGION_IDS) })
 
-export function createApp({ trafficProvider }: AppDeps) {
+export function createApp({ trafficProvider, rateLimit }: AppDeps) {
   const app = new Hono().basePath('/api')
+
+  // The API only returns JSON, so its CSP can forbid everything.
+  app.use(secureHeaders({ contentSecurityPolicy: { defaultSrc: ["'none'"], frameAncestors: ["'none'"] } }))
+
+  if (rateLimit) {
+    app.use(async (c, next) => {
+      // There are no user accounts, so the client IP is the only key. Cloudflare sets this header.
+      const key = c.req.header('cf-connecting-ip') ?? 'unknown'
+      if (await rateLimit(key)) return next()
+      const body: ApiError = { error: { code: 'rate_limited', message: 'Too many requests, try again shortly' } }
+      c.header('Retry-After', String(RETRY_AFTER_SECONDS))
+      return c.json(body, 429)
+    })
+  }
 
   app.get('/health', (c) => {
     const body: HealthResponse = { status: 'ok', time: new Date().toISOString() }
