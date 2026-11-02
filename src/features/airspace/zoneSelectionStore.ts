@@ -9,6 +9,8 @@ type ZoneSelection = {
   point: LngLat | null
   select: (zoneId: string | null) => void
   selectAt: (point: LngLat, zoneId: string) => void
+  /** A place with no zone picked yet: an empty-map click, or coordinates typed in. */
+  selectPoint: (point: LngLat) => void
   /** Another zone in the same stack: the point stays. */
   selectInStack: (zoneId: string) => void
 }
@@ -18,5 +20,6 @@ export const useZoneSelection = create<ZoneSelection>()((set) => ({
   point: null,
   select: (zoneId) => set({ selectedId: zoneId, point: null }),
   selectAt: (point, zoneId) => set({ selectedId: zoneId, point }),
+  selectPoint: (point) => set({ selectedId: null, point }),
   selectInStack: (zoneId) => set({ selectedId: zoneId }),
 }))

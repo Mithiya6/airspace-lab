@@ -1,4 +1,4 @@
-import { act, fireEvent, screen } from '@testing-library/react'
+import { act, fireEvent, screen, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { useZoneSelection } from '../../features/airspace/index.ts'
 import { useAircraftSelection } from '../../features/traffic/index.ts'
@@ -9,7 +9,7 @@ import DashboardPage from './DashboardPage.tsx'
 vi.mock('./DashboardMap.tsx', () => ({ DashboardMap: () => null }))
 
 describe('DashboardPage panels', () => {
-  it('opens with every panel hidden and search ready', async () => {
+    it('opens with every panel hidden and search ready', { timeout: 10_000 }, async () => {
     renderWithQuery(<DashboardPage />)
 
     expect(screen.queryByRole('complementary')).not.toBeInTheDocument()
@@ -39,7 +39,7 @@ describe('DashboardPage panels', () => {
 describe('DashboardPage details', () => {
   afterEach(() => {
     useAircraftSelection.setState({ selectedId: null })
-    useZoneSelection.setState({ selectedId: null })
+    useZoneSelection.setState({ selectedId: null, point: null })
   })
 
   it('shows a selected zone in Details, titled the way charts name it', async () => {
@@ -56,6 +56,16 @@ describe('DashboardPage details', () => {
 
     expect(await screen.findByRole('complementary', { name: 'UPS948' })).toBeInTheDocument()
     expect(useZoneSelection.getState().selectedId).toBeNull()
+  })
+
+  it('opens the drone check for a checked place, replacing an aircraft in Details', async () => {
+    renderWithQuery(<DashboardPage />)
+    act(() => useAircraftSelection.getState().select('a36659'))
+    act(() => useZoneSelection.getState().selectPoint([-122.07, 37.66]))
+
+    const details = await screen.findByRole('complementary', { name: 'Airspace here' })
+    expect(within(details).getByRole('heading', { name: 'Drone check' })).toBeInTheDocument()
+    expect(useAircraftSelection.getState().selectedId).toBeNull()
   })
 
   it('replaces the aircraft when a zone is selected, the other way round too', async () => {

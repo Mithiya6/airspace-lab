@@ -1,6 +1,9 @@
 import type { ServerEnv } from '../env.ts'
 import { createAdsbLolProvider } from './adsblol/index.ts'
 import type { AirspaceProvider } from './AirspaceProvider.ts'
+import type { ElevationProvider } from './ElevationProvider.ts'
+import { fixtureElevationProvider } from './fixture/elevation.ts'
+import { createOpenMeteoElevationProvider } from './open-meteo/index.ts'
 import { createFaaAirspaceProvider } from './faa/index.ts'
 import { fixtureAirspaceProvider } from './fixture/airspace.ts'
 import { createFaaUasGridProvider } from './faa-uas/index.ts'
@@ -20,4 +23,9 @@ export function createAirspaceProvider(name: ServerEnv['AIRSPACE_PROVIDER']): Ai
 // The drone grid is FAA airspace data too, so AIRSPACE_PROVIDER switches both: offline means offline.
 export function createUasGridProvider(name: ServerEnv['AIRSPACE_PROVIDER']): UasGridProvider {
   return name === 'fixture' ? fixtureUasGridProvider : createFaaUasGridProvider()
+}
+
+// Ground height belongs with the airspace data it is compared against, so the same switch covers it.
+export function createElevationProvider(name: ServerEnv['AIRSPACE_PROVIDER']): ElevationProvider {
+  return name === 'fixture' ? fixtureElevationProvider : createOpenMeteoElevationProvider()
 }

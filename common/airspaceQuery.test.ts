@@ -1,8 +1,8 @@
-import type { AirspaceZone } from '@common/airspace.ts'
-import type { LngLat } from '@common/geo.ts'
-import { feetToMetres } from '@common/units.ts'
+import type { AirspaceZone } from './airspace.ts'
+import type { LngLat } from './geo.ts'
+import { feetToMetres } from './units.ts'
 import { describe, expect, it } from 'vitest'
-import { isInPolygon, zonesAt, zonesOver } from './zonesAt.ts'
+import { isInPolygon, zonesAt, zonesOver } from './airspaceQuery.ts'
 
 const square: LngLat[] = [
   [-122.4, 37.6],

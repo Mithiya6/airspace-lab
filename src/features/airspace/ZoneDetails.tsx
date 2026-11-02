@@ -1,3 +1,4 @@
+import { zonesOver } from '@common/airspaceQuery.ts'
 import type { AirspaceZone } from '@common/airspace.ts'
 import { useMemo } from 'react'
 import { cn } from '../../shared/ui/cn.ts'
@@ -8,12 +9,12 @@ import { CLASS_STYLE } from './style.ts'
 import { useAirspace } from './useAirspace.ts'
 import { useSelectedZone } from './useSelectedZone.ts'
 import { useZoneSelection } from './zoneSelectionStore.ts'
-import { zonesOver } from './zonesAt.ts'
 
 const coordinate = new Intl.NumberFormat('en-US', { minimumFractionDigits: 4, maximumFractionDigits: 4 })
 
 export function ZoneDetails() {
   const zone = useSelectedZone()
+  const selectedId = useZoneSelection((s) => s.selectedId)
   const point = useZoneSelection((s) => s.point)
   const { data } = useAirspace()
   const stack = useMemo(() => (point && data ? zonesOver(data.zones, point) : []), [point, data])
@@ -27,10 +28,12 @@ export function ZoneDetails() {
           caption={`${coordinate.format(point[1])}, ${coordinate.format(point[0])}`}
         />
       )}
+      {point && data && stack.length === 0 && <p className="text-fg-muted">No Class B, C or D over this point.</p>}
       {zone ? (
         <ZoneFacts zone={zone} titled={point !== null} />
       ) : (
-        <p className="text-fg-muted">This zone is not in the current airspace data.</p>
+        // A place with no zone picked is normal; only a picked zone that has vanished is worth saying.
+        selectedId !== null && <p className="text-fg-muted">This zone is not in the current airspace data.</p>
       )}
     </div>
   )

@@ -1,5 +1,6 @@
 import { TrafficSnapshot } from '@common/aircraft.ts'
 import { AirspaceSnapshot } from '@common/airspace.ts'
+import { GroundElevation } from '@common/elevation.ts'
 import { UasGrid } from '@common/uas.ts'
 import { ApiError } from '@common/error.ts'
 import { HealthResponse } from '@common/health.ts'
@@ -9,6 +10,7 @@ import type { AirspaceProvider } from './providers/AirspaceProvider.ts'
 import { UpstreamError } from './providers/errors.ts'
 import { fixtureAirspaceProvider } from './providers/fixture/airspace.ts'
 import { fixtureTrafficProvider } from './providers/fixture/index.ts'
+import { fixtureElevationProvider } from './providers/fixture/elevation.ts'
 import { fixtureUasGridProvider } from './providers/fixture/uas.ts'
 import type { TrafficProvider } from './providers/TrafficProvider.ts'
 
@@ -16,6 +18,7 @@ const fixtures = {
   trafficProvider: fixtureTrafficProvider,
   airspaceProvider: fixtureAirspaceProvider,
   uasGridProvider: fixtureUasGridProvider,
+  elevationProvider: fixtureElevationProvider,
 }
 const app = createApp(fixtures)
 
@@ -88,6 +91,27 @@ describe('BFF', () => {
     expect(res.status).toBe(200)
     expect(res.headers.get('cache-control')).toBe('public, max-age=3600')
     expect(parsed.success && parsed.data.cells.length).toBeGreaterThan(0)
+  })
+
+  it('GET /api/elevation returns the ground at a point inside the region, cached for a day', async () => {
+    const res = await app.request('/api/elevation?region=sfbay&lng=-122.0921&lat=37.6538')
+    const parsed = GroundElevation.safeParse(await res.json())
+
+    expect(res.status).toBe(200)
+    expect(res.headers.get('cache-control')).toBe('public, max-age=86400')
+    expect(parsed.success && parsed.data.position).toEqual([-122.092, 37.654])
+  })
+
+  it.each([
+    '/api/elevation?region=sfbay',
+    '/api/elevation?region=sfbay&lng=abc&lat=37.6',
+    '/api/elevation?region=sfbay&lng=-74.0&lat=40.7',
+    '/api/elevation?region=mars&lng=-122.1&lat=37.6',
+  ])('%s is a 400 invalid_query', async (path) => {
+    const res = await app.request(path)
+
+    expect(res.status).toBe(400)
+    expect(ApiError.parse(await res.json()).error.code).toBe('invalid_query')
   })
 
   it.each(['/api/traffic', '/api/traffic?region=mars', '/api/airspace', '/api/airspace?region=mars', '/api/uas-grid?region=mars'])('%s is a 400 invalid_query', async (path) => {

@@ -1,6 +1,8 @@
 import type { TrafficSnapshot } from '@common/aircraft.ts'
 import type { AirspaceSnapshot } from '@common/airspace.ts'
+import type { GroundElevation } from '@common/elevation.ts'
 import type { HealthResponse } from '@common/health.ts'
+import type { UasGrid } from '@common/uas.ts'
 import { http, HttpResponse } from 'msw'
 
 /** Default happy-path handlers. Override per test with server.use(...). */
@@ -54,4 +56,21 @@ export const handlers = [
       ],
     }),
   ),
+  // One 100 ft cell over Hayward's Class D (the airspace handler above), effective 29 Oct 2026.
+  http.get('*/api/uas-grid', () =>
+    HttpResponse.json<UasGrid>({
+      source: 'fixture',
+      effective: '2026-10-29',
+      cells: [{ southWest: [-122.075, 37.658], ceilingAglM: 30.48 }],
+    }),
+  ),
+  // Flat ground at 50 ft wherever asked.
+  http.get('*/api/elevation', ({ request }) => {
+    const url = new URL(request.url)
+    return HttpResponse.json<GroundElevation>({
+      source: 'fixture',
+      position: [Number(url.searchParams.get('lng')), Number(url.searchParams.get('lat'))],
+      groundMslM: 15.24,
+    })
+  }),
 ]

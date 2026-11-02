@@ -3,7 +3,7 @@ import { useEffect, useEffectEvent, useMemo, useRef, useState } from 'react'
 import { useAirspace, useZoneSelection } from '../../features/airspace/index.ts'
 import { createAirspaceLayers } from '../../features/airspace/map.ts'
 import { useUasGrid } from '../../features/drone/index.ts'
-import { createUasGridLayers } from '../../features/drone/map.ts'
+import { createHereMarker, createUasGridLayers } from '../../features/drone/map.ts'
 import { aircraftLabel, useAircraftSelection, useTraffic } from '../../features/traffic/index.ts'
 import { type AircraftHover, createAircraftLayers } from '../../features/traffic/map.ts'
 import BaseMap from '../../map/BaseMap.tsx'
@@ -16,6 +16,8 @@ const DARK_STYLE_URL = 'https://tiles.openfreemap.org/styles/dark'
 const DATA_CREDITS = [
   'Traffic © <a href="https://adsb.lol" target="_blank" rel="noreferrer">adsb.lol</a> (ODbL)',
   'Airspace and drone grid: <a href="https://adds-faa.opendata.arcgis.com" target="_blank" rel="noreferrer">FAA</a>',
+  // Copernicus DEM's terms ask for a clear credit to the programme, and Open-Meteo's for a reference to it.
+  'Elevation: Copernicus DEM via <a href="https://open-meteo.com" target="_blank" rel="noreferrer">Open-Meteo</a> (CC BY 4.0)',
 ] as const
 const FOCUS_ZOOM = 9
 
@@ -25,8 +27,9 @@ export default function DashboardMapCanvas() {
   const selectedId = useAircraftSelection((s) => s.selectedId)
   const select = useAircraftSelection((s) => s.select)
   const selectedZoneId = useZoneSelection((s) => s.selectedId)
-  const selectZone = useZoneSelection((s) => s.select)
   const selectZoneAt = useZoneSelection((s) => s.selectAt)
+  const selectZonePoint = useZoneSelection((s) => s.selectPoint)
+  const zonePoint = useZoneSelection((s) => s.point)
   const showTraffic = useLayerVisibility((s) => s.visible.traffic)
   const showAirspace = useLayerVisibility((s) => s.visible.airspace)
   const showUasGrid = useLayerVisibility((s) => s.visible.uasGrid)
@@ -63,10 +66,11 @@ export default function DashboardMapCanvas() {
         : [],
     [showTraffic, data, selectedId, select],
   )
-  // Order is draw order: the drone grid at the bottom, then airspace, then aircraft on top.
+  const hereLayers = useMemo(() => createHereMarker(zonePoint), [zonePoint])
+  // Order is draw order: the drone grid at the bottom, then airspace, the checked point, aircraft on top.
   const layers = useMemo(
-    () => [...uasGridLayers, ...airspaceLayers, ...aircraftLayers],
-    [uasGridLayers, airspaceLayers, aircraftLayers],
+    () => [...uasGridLayers, ...airspaceLayers, ...hereLayers, ...aircraftLayers],
+    [uasGridLayers, airspaceLayers, hereLayers, aircraftLayers],
   )
 
   // Bring a newly selected aircraft into view (e.g. picked from search). Reads the latest data without
@@ -91,10 +95,9 @@ export default function DashboardMapCanvas() {
         ariaLabel={`Map of ${activeRegion.name}`}
         attribution={DATA_CREDITS}
         layers={layers}
-        onEmptyClick={() => {
-          select(null)
-          selectZone(null)
-        }}
+        // A click on open map is "what applies here?": it opens the drone check for that spot. Aircraft and
+        // zones are picked before this fires, so clicking them still selects them.
+        onEmptyClick={selectZonePoint}
         onReady={(map) => {
           mapRef.current = map
         }}

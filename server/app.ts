@@ -5,6 +5,7 @@ import type { HealthResponse } from '@common/health.ts'
 import { REGION_IDS, REGIONS } from '@common/regions.ts'
 import { z } from 'zod'
 import type { AirspaceProvider } from './providers/AirspaceProvider.ts'
+import type { ElevationProvider } from './providers/ElevationProvider.ts'
 import { UpstreamError } from './providers/errors.ts'
 import type { TrafficProvider } from './providers/TrafficProvider.ts'
 import type { UasGridProvider } from './providers/UasGridProvider.ts'
@@ -13,6 +14,7 @@ type AppDeps = {
   trafficProvider: TrafficProvider
   airspaceProvider: AirspaceProvider
   uasGridProvider: UasGridProvider
+  elevationProvider: ElevationProvider
   /** Resolves false when this client is over its limit. Without one, nothing is limited (local dev). */
   rateLimit?: (key: string) => Promise<boolean>
 }
@@ -20,15 +22,29 @@ type AppDeps = {
 const RETRY_AFTER_SECONDS = 60
 // Airspace and the drone grid change in cycles of weeks, so the browser can keep them for an hour.
 const CHART_CACHE_CONTROL = 'public, max-age=3600'
+// Terrain does not change; a day keeps repeat clicks off the slow upstream entirely.
+const ELEVATION_CACHE_CONTROL = 'public, max-age=86400'
 
 // A known region id, not a free bbox, so a client can never ask for the whole world.
 const RegionQuery = z.object({ region: z.enum(REGION_IDS) })
+
+// A point, but only inside the named region's bounds: the same rule, for a single position.
+const PointQuery = RegionQuery.extend({ lng: z.coerce.number(), lat: z.coerce.number() }).refine(
+  ({ region, lng, lat }) => {
+    const [[west, south], [east, north]] = REGIONS[region].dataBounds
+    return lng >= west && lng <= east && lat >= south && lat <= north
+  },
+)
 
 const invalidRegion: ApiError = {
   error: { code: 'invalid_query', message: `region must be one of: ${REGION_IDS.join(', ')}` },
 }
 
-export function createApp({ trafficProvider, airspaceProvider, uasGridProvider, rateLimit }: AppDeps) {
+const invalidPoint: ApiError = {
+  error: { code: 'invalid_query', message: 'lng and lat must be numbers inside the region' },
+}
+
+export function createApp({ trafficProvider, airspaceProvider, uasGridProvider, elevationProvider, rateLimit }: AppDeps) {
   const app = new Hono().basePath('/api')
 
   // The API only returns JSON, so its CSP can forbid everything.
@@ -70,6 +86,14 @@ export function createApp({ trafficProvider, airspaceProvider, uasGridProvider, 
     const grid = await uasGridProvider.getGrid(REGIONS[query.data.region].dataBounds)
     c.header('Cache-Control', CHART_CACHE_CONTROL)
     return c.json(grid)
+  })
+
+  app.get('/elevation', async (c) => {
+    const query = PointQuery.safeParse(c.req.query())
+    if (!query.success) return c.json(invalidPoint, 400)
+    const elevation = await elevationProvider.getElevation([query.data.lng, query.data.lat])
+    c.header('Cache-Control', ELEVATION_CACHE_CONTROL)
+    return c.json(elevation)
   })
 
   app.notFound((c) => {

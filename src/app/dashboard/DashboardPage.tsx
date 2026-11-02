@@ -4,6 +4,7 @@ import {
   AircraftAirspace,
   AirspaceLegend,
   airspaceReason,
+  useAirspace,
   useSelectedZone,
   useZonesAt,
   useZoneSelection,
@@ -11,7 +12,7 @@ import {
   zoneLabel,
   ZonesInView,
 } from '../../features/airspace/index.ts'
-import { UasGridLegend, useUasGrid } from '../../features/drone/index.ts'
+import { DroneCheck, PointForm, UasGridLegend, useUasGrid } from '../../features/drone/index.ts'
 import {
   AircraftDetails,
   aircraftLabel,
@@ -54,7 +55,9 @@ export default function DashboardPage() {
   const selectZone = useZoneSelection((s) => s.select)
   const selectedZone = useSelectedZone()
   const zonePoint = useZoneSelection((s) => s.point)
+  const selectZonePoint = useZoneSelection((s) => s.selectPoint)
   const zonesAt = useZonesAt()
+  const { data: airspace } = useAirspace()
 
   // One thing in Details at a time. Aircraft and zones are each selected from several places (map, search,
   // lists), so instead of every one clearing the other, the dashboard listens to both stores once.
@@ -62,8 +65,11 @@ export default function DashboardPage() {
     const stopAircraft = useAircraftSelection.subscribe((state, previous) => {
       if (state.selectedId && state.selectedId !== previous.selectedId) selectZone(null)
     })
+    // A new place counts as a selection too: checking a spot replaces the aircraft in Details.
     const stopZones = useZoneSelection.subscribe((state, previous) => {
-      if (state.selectedId && state.selectedId !== previous.selectedId) select(null)
+      const newZone = state.selectedId && state.selectedId !== previous.selectedId
+      const newPoint = state.point && state.point !== previous.point
+      if (newZone || newPoint) select(null)
     })
     return () => {
       stopAircraft()
@@ -85,6 +91,9 @@ export default function DashboardPage() {
       <div className="flex flex-col gap-6">
         <TrafficSummary view={view} reasonFor={(aircraft) => airspaceReason(zonesAt(aircraft))} />
         <ZonesInView view={view} />
+        <div className="border-t border-line pt-4">
+          <PointForm onCheck={selectZonePoint} />
+        </div>
       </div>
     ) : (
       <div className="flex flex-col gap-5">
@@ -169,9 +178,19 @@ export default function DashboardPage() {
           : {
               // A map click names a place, so the panel does too; a zone picked from a list names itself.
               title: zonePoint ? 'Airspace here' : selectedZone ? zoneLabel(selectedZone) : 'Airspace details',
-              isOpen: selectedZoneId !== null,
+              isOpen: selectedZoneId !== null || zonePoint !== null,
               onClose: () => selectZone(null),
-              content: <ZoneDetails />,
+              // A place gets the drone check first (the question M5 answers), then the zones stacked over it.
+              content: zonePoint ? (
+                <div className="flex flex-col gap-5">
+                  <DroneCheck point={zonePoint} zones={airspace?.zones ?? []} />
+                  <div className="border-t border-line pt-4">
+                    <ZoneDetails />
+                  </div>
+                </div>
+              ) : (
+                <ZoneDetails />
+              ),
             }
       }
       corner={

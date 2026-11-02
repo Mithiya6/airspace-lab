@@ -1,9 +1,9 @@
+import type { AircraftPosition } from '@common/airspaceQuery.ts'
 import type { ReactNode } from 'react'
 import { FactList } from '../../shared/ui/FactList.tsx'
 import { zoneLabel } from './format.ts'
 import { useAirspace } from './useAirspace.ts'
 import { useZonesAt } from './useZonesAt.ts'
-import type { AircraftPosition } from './zonesAt.ts'
 
 type AircraftAirspaceProps = Readonly<{
   position: AircraftPosition

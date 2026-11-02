@@ -1,6 +1,6 @@
-import type { Aircraft } from '@common/aircraft.ts'
-import type { AirspaceZone } from '@common/airspace.ts'
-import type { LngLat } from '@common/geo.ts'
+import type { Aircraft } from './aircraft.ts'
+import type { AirspaceZone } from './airspace.ts'
+import type { LngLat } from './geo.ts'
 
 type Ring = AirspaceZone['polygon'][number]
 /** The part of an aircraft the check needs, so airspace code does not depend on the traffic feature. */
