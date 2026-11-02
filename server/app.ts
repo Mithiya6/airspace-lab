@@ -4,20 +4,31 @@ import type { ApiError } from '@common/error.ts'
 import type { HealthResponse } from '@common/health.ts'
 import { REGION_IDS, REGIONS } from '@common/regions.ts'
 import { z } from 'zod'
-import { type TrafficProvider, UpstreamError } from './providers/TrafficProvider.ts'
+import type { AirspaceProvider } from './providers/AirspaceProvider.ts'
+import { UpstreamError } from './providers/errors.ts'
+import type { TrafficProvider } from './providers/TrafficProvider.ts'
+import type { UasGridProvider } from './providers/UasGridProvider.ts'
 
 type AppDeps = {
   trafficProvider: TrafficProvider
+  airspaceProvider: AirspaceProvider
+  uasGridProvider: UasGridProvider
   /** Resolves false when this client is over its limit. Without one, nothing is limited (local dev). */
   rateLimit?: (key: string) => Promise<boolean>
 }
 
 const RETRY_AFTER_SECONDS = 60
+// Airspace and the drone grid change in cycles of weeks, so the browser can keep them for an hour.
+const CHART_CACHE_CONTROL = 'public, max-age=3600'
 
 // A known region id, not a free bbox, so a client can never ask for the whole world.
-const TrafficQuery = z.object({ region: z.enum(REGION_IDS) })
+const RegionQuery = z.object({ region: z.enum(REGION_IDS) })
 
-export function createApp({ trafficProvider, rateLimit }: AppDeps) {
+const invalidRegion: ApiError = {
+  error: { code: 'invalid_query', message: `region must be one of: ${REGION_IDS.join(', ')}` },
+}
+
+export function createApp({ trafficProvider, airspaceProvider, uasGridProvider, rateLimit }: AppDeps) {
   const app = new Hono().basePath('/api')
 
   // The API only returns JSON, so its CSP can forbid everything.
@@ -40,14 +51,25 @@ export function createApp({ trafficProvider, rateLimit }: AppDeps) {
   })
 
   app.get('/traffic', async (c) => {
-    const query = TrafficQuery.safeParse(c.req.query())
-    if (!query.success) {
-      const body: ApiError = {
-        error: { code: 'invalid_query', message: `region must be one of: ${REGION_IDS.join(', ')}` },
-      }
-      return c.json(body, 400)
-    }
+    const query = RegionQuery.safeParse(c.req.query())
+    if (!query.success) return c.json(invalidRegion, 400)
     return c.json(await trafficProvider.getSnapshot(REGIONS[query.data.region].dataBounds))
+  })
+
+  app.get('/airspace', async (c) => {
+    const query = RegionQuery.safeParse(c.req.query())
+    if (!query.success) return c.json(invalidRegion, 400)
+    const snapshot = await airspaceProvider.getSnapshot(REGIONS[query.data.region].dataBounds)
+    c.header('Cache-Control', CHART_CACHE_CONTROL)
+    return c.json(snapshot)
+  })
+
+  app.get('/uas-grid', async (c) => {
+    const query = RegionQuery.safeParse(c.req.query())
+    if (!query.success) return c.json(invalidRegion, 400)
+    const grid = await uasGridProvider.getGrid(REGIONS[query.data.region].dataBounds)
+    c.header('Cache-Control', CHART_CACHE_CONTROL)
+    return c.json(grid)
   })
 
   app.notFound((c) => {
@@ -58,7 +80,7 @@ export function createApp({ trafficProvider, rateLimit }: AppDeps) {
   app.onError((err, c) => {
     console.error(err)
     if (err instanceof UpstreamError) {
-      const body: ApiError = { error: { code: 'upstream_unavailable', message: 'Traffic source is unavailable' } }
+      const body: ApiError = { error: { code: 'upstream_unavailable', message: 'A data source is unavailable' } }
       return c.json(body, 502)
     }
     const body: ApiError = { error: { code: 'internal', message: 'Internal server error' } }

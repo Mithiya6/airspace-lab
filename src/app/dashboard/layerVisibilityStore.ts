@@ -2,7 +2,7 @@ import { z } from 'zod'
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
 
-const MAP_LAYER_IDS = ['traffic'] as const
+const MAP_LAYER_IDS = ['traffic', 'airspace', 'uasGrid'] as const
 
 export type MapLayerId = (typeof MAP_LAYER_IDS)[number]
 
@@ -16,7 +16,8 @@ const SavedLayers = z.object({ visible: z.record(z.string(), z.boolean()) })
 export const useLayerVisibility = create<LayerVisibility>()(
   persist(
     (set) => ({
-      visible: { traffic: true },
+      // The drone grid starts off: 3,300 tinted squares over the Bay is a lot to show before anyone asks.
+      visible: { traffic: true, airspace: true, uasGrid: false },
       setVisible: (id, visible) => set((state) => ({ visible: { ...state.visible, [id]: visible } })),
     }),
     {

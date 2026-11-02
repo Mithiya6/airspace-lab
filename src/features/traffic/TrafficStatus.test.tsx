@@ -1,27 +1,41 @@
-import { screen } from '@testing-library/react'
+import { screen, waitFor } from '@testing-library/react'
 import { http, HttpResponse } from 'msw'
 import { describe, expect, it } from 'vitest'
 import { server } from '../../test/msw/server.ts'
 import { renderWithQuery } from '../../test/render.tsx'
 import { TrafficStatus } from './TrafficStatus.tsx'
 
+function serveLive(ageMs: number) {
+  let answered = false
+  server.use(
+    http.get('*/api/traffic', () => {
+      answered = true
+      return HttpResponse.json({ time: new Date(Date.now() - ageMs).toISOString(), source: 'adsblol', aircraft: [] })
+    }),
+  )
+  return () => answered
+}
+
 describe('TrafficStatus', () => {
-  it('shows the aircraft count and labels fixture data as demo data', async () => {
+  it('labels fixture data as demo data', async () => {
     renderWithQuery(<TrafficStatus />)
 
-    expect(screen.getByText('Loading traffic…')).toBeInTheDocument()
-    expect(await screen.findByText(/1 aircraft · Demo data/)).toBeInTheDocument()
+    expect(await screen.findByText('Demo data')).toBeInTheDocument()
   })
 
-  it('credits adsb.lol when the data is live', async () => {
-    server.use(
-      http.get('*/api/traffic', () =>
-        HttpResponse.json({ time: '2026-01-01T00:00:00.000Z', source: 'adsblol', aircraft: [] }),
-      ),
-    )
+  it('stays quiet while live data is fresh', async () => {
+    const answered = serveLive(5_000)
+    const { container } = renderWithQuery(<TrafficStatus />)
+
+    await waitFor(() => expect(answered()).toBe(true))
+    await waitFor(() => expect(container).toBeEmptyDOMElement())
+  })
+
+  it('says how old the data is once it is stale', async () => {
+    serveLive(3 * 60_000)
     renderWithQuery(<TrafficStatus />)
 
-    expect(await screen.findByRole('link', { name: 'adsb.lol' })).toHaveAttribute('href', 'https://adsb.lol')
+    expect(await screen.findByText('Traffic delayed: data 3 min old')).toBeInTheDocument()
   })
 
   it('shows Traffic unavailable when the BFF fails', async () => {

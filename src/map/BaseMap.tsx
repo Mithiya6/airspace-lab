@@ -10,10 +10,13 @@ type BaseMapProps = Readonly<{
   styleUrl: string
   initialBounds: Bounds
   ariaLabel: string
+  /** Credits for the data drawn on top of the basemap, shown in the map's attribution (HTML allowed). */
+  attribution?: readonly string[]
   layers?: LayersList
   onEmptyClick?: () => void
   onReady?: (map: MapLibreMap) => void
-  onViewChange?: (bounds: Bounds) => void
+  /** The visible area and the map's width on screen, so callers can tell how big things are in pixels. */
+  onViewChange?: (bounds: Bounds, widthPx: number) => void
   className?: string
 }>
 
@@ -29,6 +32,7 @@ export default function BaseMap({
   styleUrl,
   initialBounds,
   ariaLabel,
+  attribution,
   layers,
   onEmptyClick,
   onReady,
@@ -41,7 +45,9 @@ export default function BaseMap({
   // Let the effect call the latest callbacks without re-creating the map when they change.
   const handleReady = useEffectEvent((map: MapLibreMap) => onReady?.(map))
   const handleEmptyClick = useEffectEvent(() => onEmptyClick?.())
-  const handleViewChange = useEffectEvent((map: MapLibreMap) => onViewChange?.(visibleBounds(map)))
+  const handleViewChange = useEffectEvent((map: MapLibreMap) =>
+    onViewChange?.(visibleBounds(map), map.getContainer().clientWidth),
+  )
 
   useEffect(() => {
     const container = containerRef.current
@@ -52,6 +58,7 @@ export default function BaseMap({
       style: styleUrl,
       bounds: initialBounds,
       fitBoundsOptions: { padding: 24 },
+      attributionControl: { customAttribution: attribution ? [...attribution] : [] },
     })
     map.addControl(new NavigationControl(), 'bottom-right')
 
@@ -68,14 +75,15 @@ export default function BaseMap({
       handleReady(map)
       handleViewChange(map)
     })
-    // moveend fires once when a pan or zoom settles, not on every frame.
+    // moveend fires once when a pan or zoom settles, not on every frame; resize covers a rotated phone.
     map.on('moveend', () => handleViewChange(map))
+    map.on('resize', () => handleViewChange(map))
 
     return () => {
       overlayRef.current = null
       map.remove()
     }
-    // Created once per mount: styleUrl and initialBounds are read only at creation.
+    // Created once per mount: styleUrl, initialBounds and attribution are read only at creation.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 

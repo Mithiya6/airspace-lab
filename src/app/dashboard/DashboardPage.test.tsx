@@ -1,5 +1,7 @@
-import { fireEvent, screen } from '@testing-library/react'
-import { describe, expect, it, vi } from 'vitest'
+import { act, fireEvent, screen } from '@testing-library/react'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { useZoneSelection } from '../../features/airspace/index.ts'
+import { useAircraftSelection } from '../../features/traffic/index.ts'
 import { renderWithQuery } from '../../test/render.tsx'
 import DashboardPage from './DashboardPage.tsx'
 
@@ -31,5 +33,37 @@ describe('DashboardPage panels', () => {
 
     fireEvent.click(airspace)
     expect(screen.queryByRole('complementary')).not.toBeInTheDocument()
+  })
+})
+
+describe('DashboardPage details', () => {
+  afterEach(() => {
+    useAircraftSelection.setState({ selectedId: null })
+    useZoneSelection.setState({ selectedId: null })
+  })
+
+  it('shows a selected zone in Details, titled the way charts name it', async () => {
+    renderWithQuery(<DashboardPage />)
+    act(() => useZoneSelection.getState().select('hwd-d'))
+
+    expect(await screen.findByRole('complementary', { name: 'HWD Class D' })).toBeInTheDocument()
+  })
+
+  it('replaces the zone when an aircraft is selected, so Details shows one thing', async () => {
+    renderWithQuery(<DashboardPage />)
+    act(() => useZoneSelection.getState().select('hwd-d'))
+    act(() => useAircraftSelection.getState().select('a36659'))
+
+    expect(await screen.findByRole('complementary', { name: 'UPS948' })).toBeInTheDocument()
+    expect(useZoneSelection.getState().selectedId).toBeNull()
+  })
+
+  it('replaces the aircraft when a zone is selected, the other way round too', async () => {
+    renderWithQuery(<DashboardPage />)
+    act(() => useAircraftSelection.getState().select('a36659'))
+    act(() => useZoneSelection.getState().select('hwd-d'))
+
+    expect(await screen.findByRole('complementary', { name: 'HWD Class D' })).toBeInTheDocument()
+    expect(useAircraftSelection.getState().selectedId).toBeNull()
   })
 })

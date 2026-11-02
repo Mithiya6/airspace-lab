@@ -1,12 +1,24 @@
 import { Layers, Radar, type LucideIcon } from 'lucide-react'
-import { lazy, Suspense, useState } from 'react'
+import { lazy, Suspense, useEffect, useState } from 'react'
+import {
+  AircraftAirspace,
+  AirspaceLegend,
+  airspaceReason,
+  useSelectedZone,
+  useZonesAt,
+  useZoneSelection,
+  ZoneDetails,
+  zoneLabel,
+  ZonesInView,
+} from '../../features/airspace/index.ts'
+import { UasGridLegend, useUasGrid } from '../../features/drone/index.ts'
 import {
   AircraftDetails,
   aircraftLabel,
   AircraftSearchPlaceholder,
-  AirspacePanel,
   AltitudeLegend,
   TrafficStatus,
+  TrafficSummary,
   useAircraftSelection,
   useSelectedAircraft,
 } from '../../features/traffic/index.ts'
@@ -14,7 +26,6 @@ import { MAP_HEX } from '../../map/palette.ts'
 import { activeRegion } from '../../shared/config/region.ts'
 import { Button } from '../../shared/ui/Button.tsx'
 import { Switch } from '../../shared/ui/Switch.tsx'
-import { ApiStatus } from '../ApiStatus.tsx'
 import { DashboardLayout } from './DashboardLayout.tsx'
 import { DashboardMap } from './DashboardMap.tsx'
 import { useLayerVisibility } from './layerVisibilityStore.ts'
@@ -39,7 +50,31 @@ export default function DashboardPage() {
   const selectedId = useAircraftSelection((s) => s.selectedId)
   const select = useAircraftSelection((s) => s.select)
   const selectedAircraft = useSelectedAircraft()
+  const selectedZoneId = useZoneSelection((s) => s.selectedId)
+  const selectZone = useZoneSelection((s) => s.select)
+  const selectedZone = useSelectedZone()
+  const zonePoint = useZoneSelection((s) => s.point)
+  const zonesAt = useZonesAt()
+
+  // One thing in Details at a time. Aircraft and zones are each selected from several places (map, search,
+  // lists), so instead of every one clearing the other, the dashboard listens to both stores once.
+  useEffect(() => {
+    const stopAircraft = useAircraftSelection.subscribe((state, previous) => {
+      if (state.selectedId && state.selectedId !== previous.selectedId) selectZone(null)
+    })
+    const stopZones = useZoneSelection.subscribe((state, previous) => {
+      if (state.selectedId && state.selectedId !== previous.selectedId) select(null)
+    })
+    return () => {
+      stopAircraft()
+      stopZones()
+    }
+  }, [select, selectZone])
+
   const showTraffic = useLayerVisibility((s) => s.visible.traffic)
+  const showAirspace = useLayerVisibility((s) => s.visible.airspace)
+  const showUasGrid = useLayerVisibility((s) => s.visible.uasGrid)
+  const { data: uasGrid } = useUasGrid({ enabled: showUasGrid })
   const setLayerVisible = useLayerVisibility((s) => s.setVisible)
   const view = useMapView((s) => s.bounds)
 
@@ -47,16 +82,39 @@ export default function DashboardPage() {
 
   const startContent =
     openPanel === 'airspace' ? (
-      <AirspacePanel view={view} />
+      <div className="flex flex-col gap-6">
+        <TrafficSummary view={view} reasonFor={(aircraft) => airspaceReason(zonesAt(aircraft))} />
+        <ZonesInView view={view} />
+      </div>
     ) : (
-      <div className="flex flex-col gap-4">
-        <Switch
-          label="Live traffic"
-          checked={showTraffic}
-          onCheckedChange={(checked) => setLayerVisible('traffic', checked)}
-          className="w-full"
-        />
-        <AltitudeLegend />
+      <div className="flex flex-col gap-5">
+        <div className="flex flex-col gap-2">
+          <Switch
+            label="Live traffic"
+            checked={showTraffic}
+            onCheckedChange={(checked) => setLayerVisible('traffic', checked)}
+            className="-mx-2 w-[calc(100%+1rem)]"
+          />
+          <AltitudeLegend />
+        </div>
+        <div className="flex flex-col gap-2 border-t border-line pt-4">
+          <Switch
+            label="Airspace"
+            checked={showAirspace}
+            onCheckedChange={(checked) => setLayerVisible('airspace', checked)}
+            className="-mx-2 w-[calc(100%+1rem)]"
+          />
+          <AirspaceLegend />
+        </div>
+        <div className="flex flex-col gap-2 border-t border-line pt-4">
+          <Switch
+            label="Drone ceilings (LAANC grid)"
+            checked={showUasGrid}
+            onCheckedChange={(checked) => setLayerVisible('uasGrid', checked)}
+            className="-mx-2 w-[calc(100%+1rem)]"
+          />
+          {showUasGrid && <UasGridLegend effective={uasGrid?.effective ?? null} />}
+        </div>
       </div>
     )
 
@@ -66,10 +124,8 @@ export default function DashboardPage() {
       brand={
         <>
           <PlaneMark />
-          <h1 className="text-base font-semibold">Airspace Lab</h1>
-          <span aria-hidden="true" className="text-fg-muted">
-            ·
-          </span>
+          <h1 className="text-sm font-semibold">Airspace Lab</h1>
+          <span aria-hidden="true" className="h-4 w-px bg-line" />
           <p className="text-fg-muted">{activeRegion.name}</p>
         </>
       }
@@ -85,7 +141,9 @@ export default function DashboardPage() {
             aria-expanded={openPanel === id}
             aria-controls="dashboard-start-panel"
             onClick={() => toggle(id)}
-            className="border-transparent bg-transparent text-fg-muted hover:bg-raised hover:text-fg aria-expanded:bg-raised aria-expanded:text-fg aria-expanded:shadow-[inset_0_-1px_0_var(--color-accent)]"
+            // The style's one accent move: an open panel's button gets a 1px line as wide as its content,
+            // on the toolbar's bottom edge. No fill, so the accent stays a line.
+            className="relative h-9 border-transparent bg-transparent px-2.5 font-normal text-fg-muted hover:bg-raised hover:text-fg aria-expanded:text-fg aria-expanded:after:absolute aria-expanded:after:inset-x-2.5 aria-expanded:after:-bottom-1 aria-expanded:after:h-px aria-expanded:after:bg-accent"
           >
             <Icon aria-hidden="true" size={16} />
             {title}
@@ -98,21 +156,30 @@ export default function DashboardPage() {
         onClose: () => setOpenPanel(null),
         content: startContent,
       }}
-      endPanel={{
-        title: selectedAircraft ? aircraftLabel(selectedAircraft) : 'Aircraft details',
-        isOpen: selectedId !== null,
-        onClose: () => select(null),
-        content: <AircraftDetails />,
-      }}
+      endPanel={
+        selectedId !== null
+          ? {
+              title: selectedAircraft ? aircraftLabel(selectedAircraft) : 'Aircraft details',
+              isOpen: true,
+              onClose: () => select(null),
+              content: (
+                <AircraftDetails extra={selectedAircraft && <AircraftAirspace position={selectedAircraft} />} />
+              ),
+            }
+          : {
+              // A map click names a place, so the panel does too; a zone picked from a list names itself.
+              title: zonePoint ? 'Airspace here' : selectedZone ? zoneLabel(selectedZone) : 'Airspace details',
+              isOpen: selectedZoneId !== null,
+              onClose: () => selectZone(null),
+              content: <ZoneDetails />,
+            }
+      }
       corner={
         <>
-          <span className="rounded-full border border-warn-line bg-warn-bg px-2.5 py-0.5 font-semibold text-warn-fg">
+          <span className="rounded-full border border-warn-line bg-warn-bg px-2.5 py-0.5 font-medium text-warn-fg">
             Not for operational use
           </span>
-          <div className="flex gap-4 rounded-control bg-surface px-2.5 py-1">
-            <TrafficStatus />
-            <ApiStatus />
-          </div>
+          <TrafficStatus />
         </>
       }
     />

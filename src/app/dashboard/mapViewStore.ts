@@ -4,10 +4,13 @@ import { create } from 'zustand'
 type MapView = {
   // null until the map has loaded; panels treat that as "the whole region".
   bounds: Bounds | null
-  setBounds: (bounds: Bounds) => void
+  /** The map's width on screen, for anything sized in pixels (like when grid numbers fit). */
+  widthPx: number
+  setView: (bounds: Bounds, widthPx: number) => void
 }
 
 export const useMapView = create<MapView>()((set) => ({
   bounds: null,
-  setBounds: (bounds) => set({ bounds }),
+  widthPx: 0,
+  setView: (bounds, widthPx) => set({ bounds, widthPx }),
 }))

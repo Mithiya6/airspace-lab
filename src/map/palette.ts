@@ -10,6 +10,8 @@ export const MAP_HEX = {
   altitudeHigh: '#e6d9a6',
   altitudeCruise: '#d6d3c4',
   altitudeGround: '#8a8c92',
+  classB: '#60a5fa',
+  classCD: '#e879f9',
 } as const
 
 export function hexToRgb(hex: string): Color {

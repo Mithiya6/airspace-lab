@@ -6,7 +6,7 @@ const STORAGE_KEY = 'airspace-lab:layers'
 describe('useLayerVisibility', () => {
   beforeEach(() => {
     localStorage.clear()
-    useLayerVisibility.setState({ visible: { traffic: true } })
+    useLayerVisibility.setState({ visible: { traffic: true, airspace: true, uasGrid: false } })
   })
 
   it('shows traffic by default and can hide it', () => {
@@ -27,6 +27,13 @@ describe('useLayerVisibility', () => {
     await useLayerVisibility.persist.rehydrate()
 
     expect(useLayerVisibility.getState().visible.traffic).toBe(false)
+  })
+
+  it('shows airspace for a visitor whose save is from before the airspace layer existed', async () => {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify({ state: { visible: { traffic: false } }, version: 1 }))
+    await useLayerVisibility.persist.rehydrate()
+
+    expect(useLayerVisibility.getState().visible).toEqual({ traffic: false, airspace: true, uasGrid: false })
   })
 
   it('falls back to defaults when the saved data is broken', async () => {
