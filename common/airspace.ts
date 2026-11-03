@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { Latitude, Longitude } from './geo.ts'
+import { Polygon } from './geo.ts'
 
 /** SFC = above the ground below, MSL = above mean sea level. */
 const AirspaceFloor = z.object({
@@ -13,11 +13,6 @@ const AirspaceCeiling = AirspaceFloor.extend({
   inclusive: z.boolean(),
 })
 
-const Ring = z
-  .array(z.tuple([Longitude, Latitude]))
-  .min(4)
-  .refine((ring) => ring[0]?.[0] === ring.at(-1)?.[0] && ring[0]?.[1] === ring.at(-1)?.[1], 'Ring must be closed')
-
 export const AirspaceZone = z
   .object({
     id: z.string().min(1),
@@ -28,8 +23,7 @@ export const AirspaceZone = z
     ceiling: AirspaceCeiling,
     // Continuous = H24. Part-time hours are published by NOTAM, so the app cannot know if the zone is active.
     hours: z.enum(['continuous', 'part-time']),
-    /** GeoJSON polygon rings: the outline first, then any holes. */
-    polygon: z.array(Ring).min(1),
+    polygon: Polygon,
   })
   .refine(
     (zone) => zone.floor.reference !== zone.ceiling.reference || zone.ceiling.altitudeM > zone.floor.altitudeM,
