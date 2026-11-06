@@ -6,7 +6,7 @@ import { http, HttpResponse } from 'msw'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { server } from '../../test/msw/server.ts'
 import { renderWithQuery } from '../../test/render.tsx'
-import { AirspacePanel } from './AirspacePanel.tsx'
+import { TrafficSummary } from './TrafficSummary.tsx'
 import { useAircraftSelection } from './selectionStore.ts'
 
 const base: Aircraft = {
@@ -45,7 +45,7 @@ function serve(aircraft: Aircraft[]) {
 
 const counts = () => screen.getAllByRole('definition').map((d) => d.textContent)
 
-describe('AirspacePanel', () => {
+describe('TrafficSummary', () => {
   beforeEach(() => useAircraftSelection.setState({ selectedId: null }))
 
   it('counts only aircraft inside the visible map area', async () => {
@@ -55,16 +55,17 @@ describe('AirspacePanel', () => {
       at('a10003', 'GND1', 0, { onGround: true, altitudeM: null }),
       at('a10004', 'AWAY1', 500, { position: [-120, 36] }),
     ])
-    renderWithQuery(<AirspacePanel view={BAY_VIEW} />)
+    renderWithQuery(<TrafficSummary view={BAY_VIEW} />)
 
     await screen.findByRole('heading', { name: 'Watch' })
     expect(counts()).toEqual(['3', '2', '1'])
+    expect(screen.getByText(/^Updated \d{2}:\d{2}:\d{2}\. Positions older than 60 s are dropped\.$/)).toBeInTheDocument()
     expect(screen.queryByText('AWAY1')).not.toBeInTheDocument()
   })
 
   it('lists low aircraft lowest first, with type and climb trend, and selects on click', async () => {
     serve([at('a10002', 'LOW900', 900, { verticalRateMps: -3 }), at('a10005', 'LOW300', 300, { verticalRateMps: 2 })])
-    renderWithQuery(<AirspacePanel view={null} />)
+    renderWithQuery(<TrafficSummary view={null} />)
 
     const list = await screen.findByRole('list')
     const rows = within(list).getAllByRole('button')
@@ -74,19 +75,49 @@ describe('AirspacePanel', () => {
     expect(useAircraftSelection.getState().selectedId).toBe('a10002')
   })
 
+  it('adds a reason from the dashboard to a watched aircraft', async () => {
+    serve([at('a10002', 'LOW900', 900, { verticalRateMps: -3 }), at('a10005', 'LOW300', 300, { verticalRateMps: 2 })])
+    const reasonFor = (a: Aircraft) => (a.callsign === 'LOW300' ? 'in OAK Class C' : null)
+    renderWithQuery(<TrafficSummary view={null} reasonFor={reasonFor} />)
+
+    const rows = within(await screen.findByRole('list')).getAllByRole('button')
+    expect(rows.map((r) => r.textContent)).toEqual([
+      'LOW300A320 · climbing · in OAK Class C300 ft',
+      'LOW900A320 · descending900 ft',
+    ])
+  })
+
   it('caps the list at five and says how many more there are', async () => {
     serve(Array.from({ length: 7 }, (_, i) => at(`b1000${i}`, `LOW${i}`, 100 + i * 100)))
-    renderWithQuery(<AirspacePanel view={null} />)
+    renderWithQuery(<TrafficSummary view={null} />)
 
     const list = await screen.findByRole('list')
     expect(within(list).getAllByRole('button')).toHaveLength(5)
     expect(screen.getByText(/more\. Zoom in/)).toHaveTextContent('and 2 more. Zoom in to narrow the view.')
   })
 
+  it('counts an airborne aircraft with no altitude apart and says so', async () => {
+    serve([at('a10001', 'HIGH1', 12000), at('a10006', 'NOALT', 0, { altitudeM: null }), at('a10003', 'GND1', 0, { onGround: true })])
+    renderWithQuery(<TrafficSummary view={null} />)
+
+    await screen.findByRole('heading', { name: 'Watch' })
+    expect(counts()).toEqual(['3', '1', '1'])
+    expect(screen.getByText(/1 airborne with no altitude reported/)).toBeInTheDocument()
+  })
+
+  it('says the low count is ADS-B above sea level, not a drone feed', async () => {
+    serve([at('a10002', 'LOW900', 900)])
+    renderWithQuery(<TrafficSummary view={null} />)
+
+    expect(await screen.findByText(/aircraft below 1,000 ft MSL/)).toBeInTheDocument()
+    expect(screen.getByText(/Small drones don't broadcast it/)).toBeInTheDocument()
+    expect(screen.queryByText(/where drones fly/)).not.toBeInTheDocument()
+  })
+
   it('keeps the section with a sentence when nothing is low', async () => {
     serve([at('a10001', 'HIGH1', 12000)])
-    renderWithQuery(<AirspacePanel view={null} />)
+    renderWithQuery(<TrafficSummary view={null} />)
 
-    expect(await screen.findByText('No aircraft below 1,000 ft in view.')).toBeInTheDocument()
+    expect(await screen.findByText('No aircraft below 1,000 ft MSL in view.')).toBeInTheDocument()
   })
 })

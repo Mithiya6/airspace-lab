@@ -1,7 +1,10 @@
 import { TrafficSnapshot } from '@common/aircraft.ts'
 import type { Bounds, LngLat } from '@common/geo.ts'
 import { metresToNauticalMiles } from '@common/units.ts'
-import { type TrafficProvider, UpstreamError } from '../TrafficProvider.ts'
+import { UpstreamError } from '../errors.ts'
+import { fetchJson } from '../fetchJson.ts'
+import { createPromiseCache } from '../promiseCache.ts'
+import type { TrafficProvider } from '../TrafficProvider.ts'
 import { RawResponse, toAircraftList } from './normalise.ts'
 
 const BASE_URL = 'https://api.adsb.lol'
@@ -33,41 +36,19 @@ export function circleCovering([[west, south], [east, north]]: Bounds): { centre
 }
 
 export function createAdsbLolProvider({
-  fetch: fetchImpl = fetch,
+  fetch = globalThis.fetch,
   timeoutMs = 8000,
   cacheMs = 5000,
   now = Date.now,
 }: AdsbLolOptions = {}): TrafficProvider {
-  // Caches the promise, so concurrent requests share one upstream call.
-  const cache = new Map<string, { expiresAt: number; snapshot: Promise<TrafficSnapshot> }>()
+  const cached = createPromiseCache<TrafficSnapshot>({ ttlMs: cacheMs, now })
 
   async function fetchSnapshot(bounds: Bounds): Promise<TrafficSnapshot> {
     const { centre, radiusNm } = circleCovering(bounds)
     const [lng, lat] = centre
     const url = `${BASE_URL}/v2/point/${lat.toFixed(4)}/${lng.toFixed(4)}/${radiusNm}`
 
-    let res: Response
-    try {
-      res = await fetchImpl(url, {
-        signal: AbortSignal.timeout(timeoutMs),
-        headers: { accept: 'application/json', 'user-agent': 'airspace-lab (portfolio project)' },
-      })
-    } catch (cause) {
-      throw new UpstreamError('adsb.lol request failed or timed out', { cause })
-    }
-    if (!res.ok) throw new UpstreamError(`adsb.lol responded ${res.status}`)
-
-    const declaredLength = Number(res.headers.get('content-length') ?? 0)
-    if (declaredLength > MAX_RESPONSE_BYTES) throw new UpstreamError('adsb.lol response too large')
-    const text = await res.text()
-    if (text.length > MAX_RESPONSE_BYTES) throw new UpstreamError('adsb.lol response too large')
-
-    let json: unknown
-    try {
-      json = JSON.parse(text)
-    } catch (cause) {
-      throw new UpstreamError('adsb.lol sent invalid JSON', { cause })
-    }
+    const json = await fetchJson(url, { fetch, timeoutMs, maxBytes: MAX_RESPONSE_BYTES, source: 'adsb.lol' })
     const body = RawResponse.safeParse(json)
     if (!body.success) throw new UpstreamError('adsb.lol response has an unexpected shape')
 
@@ -79,16 +60,6 @@ export function createAdsbLolProvider({
   }
 
   return {
-    getSnapshot(bounds) {
-      const key = JSON.stringify(bounds)
-      const cached = cache.get(key)
-      if (cached && cached.expiresAt > now()) return cached.snapshot
-
-      const snapshot = fetchSnapshot(bounds)
-      cache.set(key, { expiresAt: now() + cacheMs, snapshot })
-      // Failures are not cached, or every client would see the error for the whole window.
-      snapshot.catch(() => cache.delete(key))
-      return snapshot
-    },
+    getSnapshot: (bounds) => cached(JSON.stringify(bounds), () => fetchSnapshot(bounds)),
   }
 }

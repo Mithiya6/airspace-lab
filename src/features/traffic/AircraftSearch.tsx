@@ -75,15 +75,15 @@ export function AircraftSearch() {
             <ListBoxItem
               id={a.icao24}
               textValue={aircraftLabel(a)}
-              className="grid min-h-11 cursor-pointer grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 rounded-control px-2.5 py-1.5 outline-none data-focused:bg-raised"
+              className="grid min-h-11 cursor-pointer grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 rounded-control px-2.5 py-1 outline-none data-focused:bg-raised"
             >
               <span className="flex min-w-0 flex-col">
-                <span className="truncate font-mono font-semibold">{aircraftLabel(a)}</span>
+                <span className="truncate font-mono text-xs font-medium text-fg">{aircraftLabel(a)}</span>
                 <span className="truncate text-xs text-fg-muted">
                   {a.typeCode ?? 'Unknown type'} · {a.registration ?? a.icao24}
                 </span>
               </span>
-              <span className="font-mono">{formatAltitude(a) ?? '—'}</span>
+              <span>{formatAltitude(a) ?? '—'}</span>
             </ListBoxItem>
           )}
         </ListBox>

@@ -1,5 +1,5 @@
 import { Aircraft } from '@common/aircraft.ts'
-import type { Bounds } from '@common/geo.ts'
+import { type Bounds, isInBounds } from '@common/geo.ts'
 import { feetPerMinuteToMps, feetToMetres, knotsToMps } from '@common/units.ts'
 import { z } from 'zod'
 
@@ -36,13 +36,8 @@ function textOrNull(value: string | null | undefined): string | null {
 }
 
 function wrapDegrees(deg: number): number {
-  // In-range values are returned as is: the modulo adds float noise (309.81 → 309.80999…).
   if (deg >= 0 && deg < 360) return deg
   return ((deg % 360) + 360) % 360
-}
-
-function isInBounds([lng, lat]: [number, number], [[west, south], [east, north]]: Bounds): boolean {
-  return lng >= west && lng <= east && lat >= south && lat <= north
 }
 
 export function toAircraft(raw: RawAircraft, bounds: Bounds): Aircraft | null {

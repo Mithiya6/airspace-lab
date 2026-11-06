@@ -1,27 +1,19 @@
+import { useNow } from '../../shared/hooks/useNow.ts'
+import { formatAge } from './format.ts'
 import { useTraffic } from './useTraffic.ts'
 
-// Not a live region on purpose: the count changes every poll and would be announced non-stop.
+const STALE_AFTER_MS = 30_000
+
 export function TrafficStatus() {
-  const { data, isPending, isError } = useTraffic()
+  const { data, isError, dataUpdatedAt } = useTraffic()
+  const now = useNow(5000)
 
-  if (isPending) return <p>Loading traffic…</p>
-  if (isError && !data) return <p className="text-danger">Traffic unavailable</p>
+  if (isError && !data) return <p className="m-0 shrink-0 text-danger">Traffic unavailable</p>
+  if (!data) return null
 
-  return (
-    <p>
-      {data.aircraft.length.toLocaleString()} aircraft ·{' '}
-      {data.source === 'fixture' ? (
-        'Demo data'
-      ) : (
-        <>
-          Data:{' '}
-          <a href="https://adsb.lol" target="_blank" rel="noreferrer" className="underline hover:text-fg">
-            adsb.lol
-          </a>{' '}
-          (ODbL)
-        </>
-      )}
-      {isError && <span className="text-danger"> · update failed</span>}
-    </p>
-  )
+  const age = Math.max(now, dataUpdatedAt) - Date.parse(data.time)
+  if (isError) return <p className="m-0 shrink-0 text-danger">Traffic update failed, showing data {formatAge(age)} old</p>
+  if (age > STALE_AFTER_MS) return <p className="m-0 shrink-0 text-warn-fg">Traffic delayed: data {formatAge(age)} old</p>
+  if (data.source === 'fixture') return <p className="m-0 shrink-0">Demo data</p>
+  return null
 }

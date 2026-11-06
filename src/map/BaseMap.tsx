@@ -3,7 +3,7 @@ import { MapLibreOverlay } from '@deck.gl/maplibre'
 import { MapLibreMap, NavigationControl } from 'maplibre-gl'
 import 'maplibre-gl/dist/maplibre-gl.css'
 import { useEffect, useEffectEvent, useRef } from 'react'
-import type { Bounds } from '@common/geo.ts'
+import type { Bounds, LngLat } from '@common/geo.ts'
 import './maplibreWorker.ts'
 
 type BaseMapProps = Readonly<{
@@ -11,9 +11,10 @@ type BaseMapProps = Readonly<{
   initialBounds: Bounds
   ariaLabel: string
   layers?: LayersList
-  onEmptyClick?: () => void
+  onEmptyClick?: (point: LngLat) => void
+  cursor?: string
   onReady?: (map: MapLibreMap) => void
-  onViewChange?: (bounds: Bounds) => void
+  onViewChange?: (bounds: Bounds, widthPx: number) => void
   className?: string
 }>
 
@@ -31,6 +32,7 @@ export default function BaseMap({
   ariaLabel,
   layers,
   onEmptyClick,
+  cursor = 'default',
   onReady,
   onViewChange,
   className,
@@ -40,8 +42,10 @@ export default function BaseMap({
 
   // Let the effect call the latest callbacks without re-creating the map when they change.
   const handleReady = useEffectEvent((map: MapLibreMap) => onReady?.(map))
-  const handleEmptyClick = useEffectEvent(() => onEmptyClick?.())
-  const handleViewChange = useEffectEvent((map: MapLibreMap) => onViewChange?.(visibleBounds(map)))
+  const handleEmptyClick = useEffectEvent((point: LngLat) => onEmptyClick?.(point))
+  const handleViewChange = useEffectEvent((map: MapLibreMap) =>
+    onViewChange?.(visibleBounds(map), map.getContainer().clientWidth),
+  )
 
   useEffect(() => {
     const container = containerRef.current
@@ -52,15 +56,16 @@ export default function BaseMap({
       style: styleUrl,
       bounds: initialBounds,
       fitBoundsOptions: { padding: 24 },
+      attributionControl: false,
     })
     map.addControl(new NavigationControl(), 'bottom-right')
 
     const overlay = new MapLibreOverlay({
       interleaved: true,
-      onClick: (info) => {
-        if (!info.picked) handleEmptyClick()
+      onClick: ({ picked, coordinate }) => {
+        const [lng, lat] = coordinate ?? []
+        if (!picked && lng !== undefined && lat !== undefined) handleEmptyClick([lng, lat])
       },
-      getCursor: () => 'default',
     })
     map.addControl(overlay)
     overlayRef.current = overlay
@@ -68,8 +73,9 @@ export default function BaseMap({
       handleReady(map)
       handleViewChange(map)
     })
-    // moveend fires once when a pan or zoom settles, not on every frame.
+    // moveend fires once when a pan or zoom settles, not on every frame; resize covers a rotated phone.
     map.on('moveend', () => handleViewChange(map))
+    map.on('resize', () => handleViewChange(map))
 
     return () => {
       overlayRef.current = null
@@ -82,6 +88,10 @@ export default function BaseMap({
   useEffect(() => {
     overlayRef.current?.setProps({ layers: layers ?? [] })
   }, [layers])
+
+  useEffect(() => {
+    overlayRef.current?.setProps({ getCursor: () => cursor })
+  }, [cursor])
 
   return <div ref={containerRef} role="region" aria-label={ariaLabel} className={className} />
 }

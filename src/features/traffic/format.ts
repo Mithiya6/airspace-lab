@@ -29,6 +29,21 @@ export function formatDataTag(a: Aircraft): string {
   return `${aircraftLabel(a)} ${alt}${speed}`
 }
 
+// The viewer's own clock, 24-hour with seconds, because the data moves every 10 s.
+const clock = new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit', second: '2-digit' })
+
+export function formatClock(iso: string): string {
+  return clock.format(new Date(iso))
+}
+
+/** "45 s", "3 min", "2 h": how old the data is, in the largest whole unit. */
+export function formatAge(ms: number): string {
+  const seconds = Math.max(0, Math.floor(ms / 1000))
+  if (seconds < 60) return `${seconds} s`
+  if (seconds < 3600) return `${Math.floor(seconds / 60)} min`
+  return `${Math.floor(seconds / 3600)} h`
+}
+
 export function formatVerticalRate(a: Aircraft): string | null {
   return a.verticalRateMps === null ? null : `${signedWhole.format(mpsToFeetPerMinute(a.verticalRateMps))} ft/min`
 }

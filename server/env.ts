@@ -7,6 +7,7 @@ import { z } from 'zod'
 const EnvSchema = z.object({
   BFF_PORT: z.coerce.number().int().min(1).max(65535).default(8787),
   TRAFFIC_PROVIDER: z.enum(['adsblol', 'fixture']).default('adsblol'),
+  AIRSPACE_PROVIDER: z.enum(['faa', 'fixture']).default('faa'),
 })
 
 export type ServerEnv = z.infer<typeof EnvSchema>

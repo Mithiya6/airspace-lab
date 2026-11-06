@@ -4,12 +4,14 @@ export const MAP_HEX = {
   aircraft: '#facc15',
   aircraftOutline: '#0b0b0d',
   selection: '#38bdf8',
-  // One hue fading with altitude: low aircraft, the ones near drones, are the brightest.
   altitudeLow: '#facc15',
   altitudeMid: '#f2d36b',
   altitudeHigh: '#e6d9a6',
   altitudeCruise: '#d6d3c4',
   altitudeGround: '#8a8c92',
+  classB: '#60a5fa',
+  classCD: '#e879f9',
+  restriction: '#f87171',
 } as const
 
 export function hexToRgb(hex: string): Color {

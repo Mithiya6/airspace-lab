@@ -16,6 +16,11 @@ dist-ssr
 .env
 .env.*
 !.env.example
+!.env.e2e
+
+# Cypress run output
+cypress/screenshots
+cypress/videos
 
 # Editor directories and files
 .vscode/*

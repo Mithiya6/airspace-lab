@@ -1,9 +1,17 @@
 import type { MapLibreMap } from 'maplibre-gl'
 import { useEffect, useEffectEvent, useMemo, useRef, useState } from 'react'
+import { createAirspaceLayers } from '../../features/airspace/airspaceLayers.ts'
+import { useAirspace, useZoneSelection } from '../../features/airspace/index.ts'
+import { createHereMarker } from '../../features/drone/hereMarker.ts'
+import { useUasGrid } from '../../features/drone/index.ts'
+import { createUasGridLayers } from '../../features/drone/uasGridLayers.ts'
+import { useRestrictions, useTfrs } from '../../features/restrictions/index.ts'
+import { createRestrictionLayers } from '../../features/restrictions/restrictionLayers.ts'
+import { createAircraftLayers, type AircraftHover } from '../../features/traffic/aircraftLayers.ts'
 import { aircraftLabel, useAircraftSelection, useTraffic } from '../../features/traffic/index.ts'
-import { type AircraftHover, createAircraftLayers } from '../../features/traffic/map.ts'
 import BaseMap from '../../map/BaseMap.tsx'
 import { activeRegion } from '../../shared/config/region.ts'
+import { useDroneCheckMode } from './droneCheckModeStore.ts'
 import { useLayerVisibility } from './layerVisibilityStore.ts'
 import { useMapView } from './mapViewStore.ts'
 
@@ -12,23 +20,74 @@ const FOCUS_ZOOM = 9
 
 export default function DashboardMapCanvas() {
   const { data } = useTraffic()
+  const { data: airspace } = useAirspace()
   const selectedId = useAircraftSelection((s) => s.selectedId)
   const select = useAircraftSelection((s) => s.select)
+  const selectedZoneId = useZoneSelection((s) => s.selectedId)
+  const selectZone = useZoneSelection((s) => s.select)
+  const selectZoneAt = useZoneSelection((s) => s.selectAt)
+  const selectZonePoint = useZoneSelection((s) => s.selectPoint)
+  const zonePoint = useZoneSelection((s) => s.point)
+  const checking = useDroneCheckMode((s) => s.active)
   const showTraffic = useLayerVisibility((s) => s.visible.traffic)
-  const setBounds = useMapView((s) => s.setBounds)
+  const showAirspace = useLayerVisibility((s) => s.visible.airspace)
+  const showUasGrid = useLayerVisibility((s) => s.visible.uasGrid)
+  const { data: uasGrid } = useUasGrid({ enabled: showUasGrid })
+  const showTfrs = useLayerVisibility((s) => s.visible.tfrs)
+  const showRestrictions = useLayerVisibility((s) => s.visible.restrictions)
+  const { data: tfrs } = useTfrs({ enabled: showTfrs })
+  const { data: restrictions } = useRestrictions({ enabled: showRestrictions })
+  const view = useMapView((s) => s.bounds)
+  const widthPx = useMapView((s) => s.widthPx)
+  const setView = useMapView((s) => s.setView)
   const [hover, setHover] = useState<AircraftHover | null>(null)
   const mapRef = useRef<MapLibreMap | null>(null)
 
-  const layers = useMemo(
+  const uasGridLayers = useMemo(
+    () =>
+      showUasGrid
+        ? createUasGridLayers(uasGrid?.cells ?? [], view, widthPx)
+        : [],
+    [showUasGrid, uasGrid, view, widthPx],
+  )
+  const airspaceLayers = useMemo(
+    () =>
+      showAirspace
+        ? createAirspaceLayers(airspace?.zones ?? [], {
+            selectedId: selectedZoneId,
+            onSelect: (zoneId, point) => selectZoneAt(point, zoneId),
+            pickable: !checking,
+          })
+        : [],
+    [showAirspace, airspace, selectedZoneId, selectZoneAt, checking],
+  )
+  const restrictionLayers = useMemo(
+    () =>
+      createRestrictionLayers([
+        ...(showRestrictions ? (restrictions?.restrictions ?? []) : []),
+        ...(showTfrs ? (tfrs?.restrictions ?? []) : []),
+      ]),
+    [showRestrictions, restrictions, showTfrs, tfrs],
+  )
+  const aircraftLayers = useMemo(
     () =>
       showTraffic
-        ? createAircraftLayers(data?.aircraft ?? [], { selectedId, onSelect: select, onHover: setHover })
+        ? createAircraftLayers(data?.aircraft ?? [], {
+            selectedId,
+            onSelect: select,
+            onHover: setHover,
+            pickable: !checking,
+          })
         : [],
-    [showTraffic, data, selectedId, select],
+    [showTraffic, data, selectedId, select, checking],
+  )
+  const hereLayers = useMemo(() => createHereMarker(checking ? zonePoint : null), [checking, zonePoint])
+
+  const layers = useMemo(
+    () => [...uasGridLayers, ...airspaceLayers, ...restrictionLayers, ...hereLayers, ...aircraftLayers],
+    [uasGridLayers, airspaceLayers, restrictionLayers, hereLayers, aircraftLayers],
   )
 
-  // Bring a newly selected aircraft into view (e.g. picked from search). Reads the latest data without
-  // re-running on every poll, so the camera only moves when the selection changes.
   const focusSelected = useEffectEvent((icao24: string) => {
     const map = mapRef.current
     const aircraft = data?.aircraft.find((a) => a.icao24 === icao24)
@@ -48,18 +107,25 @@ export default function DashboardMapCanvas() {
         initialBounds={activeRegion.dataBounds}
         ariaLabel={`Map of ${activeRegion.name}`}
         layers={layers}
-        onEmptyClick={() => select(null)}
+        onEmptyClick={
+          checking
+            ? selectZonePoint
+            : () => {
+                select(null)
+                selectZone(null)
+              }
+        }
+        cursor={checking ? 'crosshair' : 'default'}
         onReady={(map) => {
           mapRef.current = map
         }}
-        onViewChange={setBounds}
+        onViewChange={setView}
         className="h-full w-full"
       />
-      {showTraffic && hover && (
-        // Mouse-only hint; the same data is in the Details panel and in search.
+      {showTraffic && hover && !checking && (
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute z-10 rounded-control border border-line bg-surface px-2 py-1 font-mono text-xs text-fg shadow-float"
+          className="pointer-events-none absolute z-10 rounded-control border border-line bg-surface px-2 py-1 font-mono text-xs text-fg"
           style={{ left: hover.x + 14, top: hover.y + 14 }}
         >
           {aircraftLabel(hover.aircraft)}

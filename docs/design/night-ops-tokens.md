@@ -29,7 +29,8 @@ Tailwind v4 turns `--color-<name>` into utilities: `bg-<name>`, `text-<name>`, `
 | Token | Value | On `surface` | Use |
 | --- | --- | --- | --- |
 | `--color-fg` | `#f4f4f5` | 17.0:1 | Primary text |
-| `--color-fg-muted` | `#a3a4aa` | 7.5:1 | Labels, sources, timestamps |
+| `--color-fg-muted` | `#a3a4aa` | 7.5:1 | Labels, secondary values |
+| `--color-fg-faint` | `#8a8c92` | 5.5:1 | Notes, section meta, map credits |
 
 > Don't add a dimmer text colour. `fg-muted` is the floor for any text, even 11 px attribution.
 
@@ -91,21 +92,27 @@ don't stand out.
 
 | Token | Value | Use |
 | --- | --- | --- |
-| `--font-sans` | `"IBM Plex Sans", system-ui, sans-serif` | All UI text |
-| `--font-mono` | `"JetBrains Mono", ui-monospace, monospace` | Callsigns, ICAO hex, coordinates, numbers in tables |
+| `--font-sans` | `"Public Sans", system-ui, sans-serif` | All UI text and every figure |
+| `--font-mono` | `"JetBrains Mono", ui-monospace, monospace` | Identifiers only: callsigns, ICAO hex, registration, the map's data tag |
 
-- Base size **14 px** (`text-sm`) for a dense ops UI; panel headings 15 px semibold; Details title 20 px bold.
-- Group titles: 12 px, bold, uppercase, `tracking-wider`, `fg-muted`.
-- Numbers that change (altitude, speed) use `tabular-nums` so columns don't jump on every update.
-- Load only weights 400 / 500 / 600 / 700 of Plex and 500 of JetBrains Mono (bundle/LCP budget), with
-  `font-display: swap`. Prefer self-hosting (e.g. Fontsource) over Google Fonts for privacy and one origin.
+**2026-11 restyle ("data terminal"):** one grotesk for words and figures, the mono kept for codes.
+
+- App type, not display type: body **13 px** (`text-sm`), meta and labels **12 px** (`text-xs`), headline
+  figures **18 px / 500** (`text-figure`). Panel titles 13 px semibold. Nothing larger.
+- Section titles in sentence case, 13 px semibold; their note on the right in 12 px `fg-faint`. No uppercase.
+- `tabular-nums` is set on `body`, so every changing number keeps its width.
+- Headline figures sit in one strip (`FigureStrip`): rules above and below, 1px dividers, no fill.
+- The one accent move: an open toolbar item gets a 1px `accent` line as wide as its content. Switches are
+  neutral (on = `fg`), not accent.
+- Load only weights 400 / 500 / 600 of Public Sans and 500 of JetBrains Mono (bundle/LCP budget), self-hosted
+  with Fontsource for privacy and one origin.
 
 ## 4. Shape, depth, motion
 
 | Token | Value | Use |
 | --- | --- | --- |
-| `--radius-control` | `8px` | Inputs, buttons, zoom group |
-| `--radius-panel` | `10px` | Cards, `<dl>` boxes, badges |
+| `--radius-control` | `6px` | Inputs, buttons, zoom group |
+| `--radius-panel` | `8px` | Floating panels, the search popover |
 | (Tailwind) `rounded-full` | — | Chips, switches, status dots |
 
 - **Depth:** dark UIs read depth from **borders and surface steps**, not shadows. No shadows except on

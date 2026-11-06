@@ -1,6 +1,6 @@
 import type { Bounds } from '@common/geo.ts'
 import { describe, expect, it, vi } from 'vitest'
-import { UpstreamError } from '../TrafficProvider.ts'
+import { UpstreamError } from '../errors.ts'
 import { circleCovering, createAdsbLolProvider } from './index.ts'
 
 const BAY_AREA: Bounds = [

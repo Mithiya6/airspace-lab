@@ -1,23 +1,62 @@
 import { Hono } from 'hono'
 import { secureHeaders } from 'hono/secure-headers'
 import type { ApiError } from '@common/error.ts'
+import { isInBounds } from '@common/geo.ts'
 import type { HealthResponse } from '@common/health.ts'
 import { REGION_IDS, REGIONS } from '@common/regions.ts'
 import { z } from 'zod'
-import { type TrafficProvider, UpstreamError } from './providers/TrafficProvider.ts'
+import type { AirspaceProvider } from './providers/AirspaceProvider.ts'
+import type { ElevationProvider } from './providers/ElevationProvider.ts'
+import { UpstreamError } from './providers/errors.ts'
+import type { RestrictionProvider } from './providers/RestrictionProvider.ts'
+import type { TrafficProvider } from './providers/TrafficProvider.ts'
+import type { UasGridProvider } from './providers/UasGridProvider.ts'
 
 type AppDeps = {
   trafficProvider: TrafficProvider
+  airspaceProvider: AirspaceProvider
+  uasGridProvider: UasGridProvider
+  elevationProvider: ElevationProvider
+  restrictionProvider: RestrictionProvider
+  tfrProvider: RestrictionProvider
   /** Resolves false when this client is over its limit. Without one, nothing is limited (local dev). */
   rateLimit?: (key: string) => Promise<boolean>
 }
 
 const RETRY_AFTER_SECONDS = 60
+// Airspace, the drone grid and the charted restrictions change in cycles of weeks, so the browser can keep
+// them for an hour.
+const CHART_CACHE_CONTROL = 'public, max-age=3600'
+// Terrain does not change; a day keeps repeat clicks off the slow upstream entirely.
+const ELEVATION_CACHE_CONTROL = 'public, max-age=86400'
+// TFRs appear at short notice; with the server's 15 min cache, a new one shows within about 20 min.
+const TFR_CACHE_CONTROL = 'public, max-age=300'
 
 // A known region id, not a free bbox, so a client can never ask for the whole world.
-const TrafficQuery = z.object({ region: z.enum(REGION_IDS) })
+const RegionQuery = z.object({ region: z.enum(REGION_IDS) })
 
-export function createApp({ trafficProvider, rateLimit }: AppDeps) {
+// A point, but only inside the named region's bounds: the same rule, for a single position.
+const PointQuery = RegionQuery.extend({ lng: z.coerce.number(), lat: z.coerce.number() }).refine(
+  ({ region, lng, lat }) => isInBounds([lng, lat], REGIONS[region].dataBounds),
+)
+
+const invalidRegion: ApiError = {
+  error: { code: 'invalid_query', message: `region must be one of: ${REGION_IDS.join(', ')}` },
+}
+
+const invalidPoint: ApiError = {
+  error: { code: 'invalid_query', message: 'lng and lat must be numbers inside the region' },
+}
+
+export function createApp({
+  trafficProvider,
+  airspaceProvider,
+  uasGridProvider,
+  elevationProvider,
+  restrictionProvider,
+  tfrProvider,
+  rateLimit,
+}: AppDeps) {
   const app = new Hono().basePath('/api')
 
   // The API only returns JSON, so its CSP can forbid everything.
@@ -40,14 +79,50 @@ export function createApp({ trafficProvider, rateLimit }: AppDeps) {
   })
 
   app.get('/traffic', async (c) => {
-    const query = TrafficQuery.safeParse(c.req.query())
-    if (!query.success) {
-      const body: ApiError = {
-        error: { code: 'invalid_query', message: `region must be one of: ${REGION_IDS.join(', ')}` },
-      }
-      return c.json(body, 400)
-    }
+    const query = RegionQuery.safeParse(c.req.query())
+    if (!query.success) return c.json(invalidRegion, 400)
     return c.json(await trafficProvider.getSnapshot(REGIONS[query.data.region].dataBounds))
+  })
+
+  app.get('/airspace', async (c) => {
+    const query = RegionQuery.safeParse(c.req.query())
+    if (!query.success) return c.json(invalidRegion, 400)
+    const snapshot = await airspaceProvider.getSnapshot(REGIONS[query.data.region].dataBounds)
+    c.header('Cache-Control', CHART_CACHE_CONTROL)
+    return c.json(snapshot)
+  })
+
+  app.get('/uas-grid', async (c) => {
+    const query = RegionQuery.safeParse(c.req.query())
+    if (!query.success) return c.json(invalidRegion, 400)
+    const grid = await uasGridProvider.getGrid(REGIONS[query.data.region].dataBounds)
+    c.header('Cache-Control', CHART_CACHE_CONTROL)
+    return c.json(grid)
+  })
+
+  app.get('/restrictions', async (c) => {
+    const query = RegionQuery.safeParse(c.req.query())
+    if (!query.success) return c.json(invalidRegion, 400)
+    const snapshot = await restrictionProvider.getRestrictions(REGIONS[query.data.region].dataBounds)
+    c.header('Cache-Control', CHART_CACHE_CONTROL)
+    return c.json(snapshot)
+  })
+
+  // Its own route, so a TFR feed failure is a failed request ("TFRs unavailable"), never an empty list.
+  app.get('/tfrs', async (c) => {
+    const query = RegionQuery.safeParse(c.req.query())
+    if (!query.success) return c.json(invalidRegion, 400)
+    const snapshot = await tfrProvider.getRestrictions(REGIONS[query.data.region].dataBounds)
+    c.header('Cache-Control', TFR_CACHE_CONTROL)
+    return c.json(snapshot)
+  })
+
+  app.get('/elevation', async (c) => {
+    const query = PointQuery.safeParse(c.req.query())
+    if (!query.success) return c.json(invalidPoint, 400)
+    const elevation = await elevationProvider.getElevation([query.data.lng, query.data.lat])
+    c.header('Cache-Control', ELEVATION_CACHE_CONTROL)
+    return c.json(elevation)
   })
 
   app.notFound((c) => {
@@ -58,7 +133,7 @@ export function createApp({ trafficProvider, rateLimit }: AppDeps) {
   app.onError((err, c) => {
     console.error(err)
     if (err instanceof UpstreamError) {
-      const body: ApiError = { error: { code: 'upstream_unavailable', message: 'Traffic source is unavailable' } }
+      const body: ApiError = { error: { code: 'upstream_unavailable', message: 'A data source is unavailable' } }
       return c.json(body, 502)
     }
     const body: ApiError = { error: { code: 'internal', message: 'Internal server error' } }

@@ -12,6 +12,8 @@ type AircraftLayerOptions = {
   selectedId: string | null
   onSelect: (icao24: string) => void
   onHover: (hover: AircraftHover | null) => void
+  /** False lets clicks go through to the map, e.g. while placing a drone check. */
+  pickable?: boolean
 }
 
 const ICON_SIZE = 64
@@ -49,7 +51,10 @@ export function tailStart(a: Aircraft): LngLat | null {
 }
 
 // Aircraft without a known track are drawn as dots so the map never invents a heading.
-export function createAircraftLayers(aircraft: readonly Aircraft[], { selectedId, onSelect, onHover }: AircraftLayerOptions) {
+export function createAircraftLayers(
+  aircraft: readonly Aircraft[],
+  { selectedId, onSelect, onHover, pickable = true }: AircraftLayerOptions,
+) {
   const hasTrack = (a: Aircraft) => a.trackDeg !== null
   const selected = aircraft.filter((a) => a.icao24 === selectedId)
   const tails = aircraft.flatMap((a) => {
@@ -68,7 +73,7 @@ export function createAircraftLayers(aircraft: readonly Aircraft[], { selectedId
     new ScatterplotLayer<Aircraft>({
       id,
       data,
-      pickable: true,
+      pickable,
       getPosition: (a) => a.position,
       getRadius: radius,
       radiusUnits: 'pixels',
@@ -85,7 +90,7 @@ export function createAircraftLayers(aircraft: readonly Aircraft[], { selectedId
     new IconLayer<Aircraft>({
       id,
       data,
-      pickable: true,
+      pickable,
       getPosition: (a) => a.position,
       getIcon: (a) => (isSelected ? SELECTED_ICON : BAND_ICON[altitudeBand(a)]),
       getSize: (a) => (altitudeBand(a) === 'low' && !isSelected ? size + 4 : size),

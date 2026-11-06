@@ -12,9 +12,10 @@
   --color-raised: #1b1b1f;
   --color-header: #121214;
 
-  /* Text */
+  /* Text: two greys that read apart. Both pass 4.5:1 on the panel surface. */
   --color-fg: #f4f4f5;
   --color-fg-muted: #a3a4aa;
+  --color-fg-faint: #8a8c92;
 
   /* Lines and controls */
   --color-line: #26262b;
@@ -33,13 +34,21 @@
   --color-warn-fg: #d9a441;
   --color-warn-line: #4a3c1a;
 
-  /* Typography */
-  --font-sans: 'IBM Plex Sans', system-ui, sans-serif;
+  /* Typography: one grotesk for words and figures (tabular digits); the mono is only for IDs
+     (callsigns, ICAO codes) and the map's data tag. */
+  --font-sans: 'Public Sans', system-ui, sans-serif;
   --font-mono: 'JetBrains Mono', ui-monospace, monospace;
+  /* App type, not display type: a 13px body, 12px meta, 18px figures. */
+  --text-xs: 0.75rem;
+  --text-xs--line-height: 1rem;
+  --text-sm: 0.8125rem;
+  --text-sm--line-height: 1.25rem;
+  --text-figure: 1.125rem;
+  --text-figure--line-height: 1.5rem;
 
-  /* Shape */
-  --radius-control: 8px;
-  --radius-panel: 12px;
+  /* Shape: tight radii, stepping down from panel to control. */
+  --radius-control: 6px;
+  --radius-panel: 8px;
 
   /* Only for things that really float over the map. */
   --shadow-float: 0 16px 40px rgb(0 0 0 / 0.45);
@@ -52,8 +61,45 @@
   --panel-end-w: 20rem;
 }
 
+/* MapLibre's own controls ship white; these give them the panels' surface so nothing on the screen is
+   brighter than the data. The extra .maplibregl-map class outranks the library's stylesheet. */
+.maplibregl-map .maplibregl-ctrl-group,
+.maplibregl-map .maplibregl-ctrl.maplibregl-ctrl-attrib {
+  border: 1px solid var(--color-line);
+  background-color: var(--color-surface);
+  box-shadow: none;
+}
+.maplibregl-map .maplibregl-ctrl-bottom-right {
+  margin: 0 8px 8px 0;
+}
+.maplibregl-map .maplibregl-ctrl-group {
+  border-radius: var(--radius-control);
+}
+.maplibregl-map .maplibregl-ctrl-group button + button {
+  border-top-color: var(--color-line);
+}
+.maplibregl-map .maplibregl-ctrl-group button:not(:disabled):hover {
+  background-color: var(--color-raised);
+}
+/* The icons are dark SVGs; inverting them turns them light without redrawing them. */
+.maplibregl-map .maplibregl-ctrl-icon {
+  filter: invert(1);
+}
+.maplibregl-map .maplibregl-ctrl.maplibregl-ctrl-attrib {
+  /* The left margin matters on phones, where the credits wrap across the whole width. */
+  margin: 0 12px 12px 16px;
+  border-radius: var(--radius-control);
+  padding: 2px 8px;
+  font: 400 var(--text-xs) / var(--text-xs--line-height) var(--font-sans);
+  color: var(--color-fg-faint);
+}
+.maplibregl-map .maplibregl-ctrl.maplibregl-ctrl-attrib a {
+  color: var(--color-fg-muted);
+}
+
 @layer base {
   body {
     @apply min-h-dvh bg-canvas font-sans text-sm text-fg antialiased;
+    font-variant-numeric: tabular-nums;
   }
 }

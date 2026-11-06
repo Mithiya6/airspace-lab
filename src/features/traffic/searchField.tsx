@@ -2,7 +2,7 @@ import { Search } from 'lucide-react'
 
 // Shared by the real search and its loading placeholder, so the toolbar doesn't shift when it loads.
 export const SEARCH_INPUT_CLASS =
-  'h-11 w-full rounded-control bg-transparent ps-9 pe-3 text-sm text-fg outline-none placeholder:text-fg-muted hover:bg-raised data-focus-visible:outline-2 data-focus-visible:outline-focus disabled:hover:bg-transparent'
+  'h-9 w-full rounded-control bg-transparent ps-9 pe-3 text-sm text-fg outline-none placeholder:text-fg-muted hover:bg-raised data-focus-visible:outline-2 data-focus-visible:outline-focus disabled:hover:bg-transparent'
 // Short enough to fit the toolbar at every width; the dropdown shows what matched.
 export const SEARCH_PLACEHOLDER = 'Search aircraft'
 

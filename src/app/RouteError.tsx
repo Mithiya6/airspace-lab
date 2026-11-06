@@ -1,7 +1,6 @@
 import { isRouteErrorResponse, useRouteError } from 'react-router'
 import { Button } from '../shared/ui/Button.tsx'
 
-/** Shown by the router when a page fails to load or render. */
 export function RouteError() {
   const error = useRouteError()
   const isNotFound = isRouteErrorResponse(error) && error.status === 404
