@@ -202,7 +202,7 @@ export default function DashboardPage() {
               className={TOOLBAR_BUTTON_CLASS}
             >
               <Icon aria-hidden="true" size={16} />
-              {title}
+              <span className="sr-only sm:not-sr-only">{title}</span>
             </Button>
           )
         }),
