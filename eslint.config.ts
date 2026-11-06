@@ -20,6 +20,13 @@ export default defineConfig([
     },
   },
   {
+    files: ['cypress/**/*.ts'],
+    extends: [js.configs.recommended, tseslint.configs.recommended],
+    languageOptions: {
+      globals: globals.browser,
+    },
+  },
+  {
     files: ['server/**/*.ts', 'common/**/*.ts', '*.config.{js,ts}'],
     extends: [js.configs.recommended, tseslint.configs.recommended],
     languageOptions: {
