@@ -4,6 +4,8 @@ import { parseServerEnv } from './env.ts'
 import {
   createAirspaceProvider,
   createElevationProvider,
+  createRestrictionProvider,
+  createTfrProvider,
   createTrafficProvider,
   createUasGridProvider,
 } from './providers/index.ts'
@@ -14,6 +16,8 @@ const app = createApp({
   airspaceProvider: createAirspaceProvider(env.AIRSPACE_PROVIDER),
   uasGridProvider: createUasGridProvider(env.AIRSPACE_PROVIDER),
   elevationProvider: createElevationProvider(env.AIRSPACE_PROVIDER),
+  restrictionProvider: createRestrictionProvider(env.AIRSPACE_PROVIDER),
+  tfrProvider: createTfrProvider(env.AIRSPACE_PROVIDER),
 })
 
 serve({ fetch: app.fetch, port: env.BFF_PORT }, (info) => {

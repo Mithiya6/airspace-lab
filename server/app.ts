@@ -1,12 +1,14 @@
 import { Hono } from 'hono'
 import { secureHeaders } from 'hono/secure-headers'
 import type { ApiError } from '@common/error.ts'
+import { isInBounds } from '@common/geo.ts'
 import type { HealthResponse } from '@common/health.ts'
 import { REGION_IDS, REGIONS } from '@common/regions.ts'
 import { z } from 'zod'
 import type { AirspaceProvider } from './providers/AirspaceProvider.ts'
 import type { ElevationProvider } from './providers/ElevationProvider.ts'
 import { UpstreamError } from './providers/errors.ts'
+import type { RestrictionProvider } from './providers/RestrictionProvider.ts'
 import type { TrafficProvider } from './providers/TrafficProvider.ts'
 import type { UasGridProvider } from './providers/UasGridProvider.ts'
 
@@ -15,25 +17,27 @@ type AppDeps = {
   airspaceProvider: AirspaceProvider
   uasGridProvider: UasGridProvider
   elevationProvider: ElevationProvider
+  restrictionProvider: RestrictionProvider
+  tfrProvider: RestrictionProvider
   /** Resolves false when this client is over its limit. Without one, nothing is limited (local dev). */
   rateLimit?: (key: string) => Promise<boolean>
 }
 
 const RETRY_AFTER_SECONDS = 60
-// Airspace and the drone grid change in cycles of weeks, so the browser can keep them for an hour.
+// Airspace, the drone grid and the charted restrictions change in cycles of weeks, so the browser can keep
+// them for an hour.
 const CHART_CACHE_CONTROL = 'public, max-age=3600'
 // Terrain does not change; a day keeps repeat clicks off the slow upstream entirely.
 const ELEVATION_CACHE_CONTROL = 'public, max-age=86400'
+// TFRs appear at short notice; with the server's 15 min cache, a new one shows within about 20 min.
+const TFR_CACHE_CONTROL = 'public, max-age=300'
 
 // A known region id, not a free bbox, so a client can never ask for the whole world.
 const RegionQuery = z.object({ region: z.enum(REGION_IDS) })
 
 // A point, but only inside the named region's bounds: the same rule, for a single position.
 const PointQuery = RegionQuery.extend({ lng: z.coerce.number(), lat: z.coerce.number() }).refine(
-  ({ region, lng, lat }) => {
-    const [[west, south], [east, north]] = REGIONS[region].dataBounds
-    return lng >= west && lng <= east && lat >= south && lat <= north
-  },
+  ({ region, lng, lat }) => isInBounds([lng, lat], REGIONS[region].dataBounds),
 )
 
 const invalidRegion: ApiError = {
@@ -44,7 +48,15 @@ const invalidPoint: ApiError = {
   error: { code: 'invalid_query', message: 'lng and lat must be numbers inside the region' },
 }
 
-export function createApp({ trafficProvider, airspaceProvider, uasGridProvider, elevationProvider, rateLimit }: AppDeps) {
+export function createApp({
+  trafficProvider,
+  airspaceProvider,
+  uasGridProvider,
+  elevationProvider,
+  restrictionProvider,
+  tfrProvider,
+  rateLimit,
+}: AppDeps) {
   const app = new Hono().basePath('/api')
 
   // The API only returns JSON, so its CSP can forbid everything.
@@ -86,6 +98,23 @@ export function createApp({ trafficProvider, airspaceProvider, uasGridProvider, 
     const grid = await uasGridProvider.getGrid(REGIONS[query.data.region].dataBounds)
     c.header('Cache-Control', CHART_CACHE_CONTROL)
     return c.json(grid)
+  })
+
+  app.get('/restrictions', async (c) => {
+    const query = RegionQuery.safeParse(c.req.query())
+    if (!query.success) return c.json(invalidRegion, 400)
+    const snapshot = await restrictionProvider.getRestrictions(REGIONS[query.data.region].dataBounds)
+    c.header('Cache-Control', CHART_CACHE_CONTROL)
+    return c.json(snapshot)
+  })
+
+  // Its own route, so a TFR feed failure is a failed request ("TFRs unavailable"), never an empty list.
+  app.get('/tfrs', async (c) => {
+    const query = RegionQuery.safeParse(c.req.query())
+    if (!query.success) return c.json(invalidRegion, 400)
+    const snapshot = await tfrProvider.getRestrictions(REGIONS[query.data.region].dataBounds)
+    c.header('Cache-Control', TFR_CACHE_CONTROL)
+    return c.json(snapshot)
   })
 
   app.get('/elevation', async (c) => {

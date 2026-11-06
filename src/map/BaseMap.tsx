@@ -10,13 +10,10 @@ type BaseMapProps = Readonly<{
   styleUrl: string
   initialBounds: Bounds
   ariaLabel: string
-  /** Credits for the data drawn on top of the basemap, shown in the map's attribution (HTML allowed). */
-  attribution?: readonly string[]
   layers?: LayersList
-  /** A click that hit no layer object, with where it landed. */
   onEmptyClick?: (point: LngLat) => void
+  cursor?: string
   onReady?: (map: MapLibreMap) => void
-  /** The visible area and the map's width on screen, so callers can tell how big things are in pixels. */
   onViewChange?: (bounds: Bounds, widthPx: number) => void
   className?: string
 }>
@@ -33,9 +30,9 @@ export default function BaseMap({
   styleUrl,
   initialBounds,
   ariaLabel,
-  attribution,
   layers,
   onEmptyClick,
+  cursor = 'default',
   onReady,
   onViewChange,
   className,
@@ -59,7 +56,7 @@ export default function BaseMap({
       style: styleUrl,
       bounds: initialBounds,
       fitBoundsOptions: { padding: 24 },
-      attributionControl: { customAttribution: attribution ? [...attribution] : [] },
+      attributionControl: false,
     })
     map.addControl(new NavigationControl(), 'bottom-right')
 
@@ -69,7 +66,6 @@ export default function BaseMap({
         const [lng, lat] = coordinate ?? []
         if (!picked && lng !== undefined && lat !== undefined) handleEmptyClick([lng, lat])
       },
-      getCursor: () => 'default',
     })
     map.addControl(overlay)
     overlayRef.current = overlay
@@ -85,13 +81,17 @@ export default function BaseMap({
       overlayRef.current = null
       map.remove()
     }
-    // Created once per mount: styleUrl, initialBounds and attribution are read only at creation.
+    // Created once per mount: styleUrl and initialBounds are read only at creation.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
   useEffect(() => {
     overlayRef.current?.setProps({ layers: layers ?? [] })
   }, [layers])
+
+  useEffect(() => {
+    overlayRef.current?.setProps({ getCursor: () => cursor })
+  }, [cursor])
 
   return <div ref={containerRef} role="region" aria-label={ariaLabel} className={className} />
 }

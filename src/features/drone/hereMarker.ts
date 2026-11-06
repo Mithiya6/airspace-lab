@@ -3,7 +3,6 @@ import type { Layer } from '@deck.gl/core'
 import { ScatterplotLayer } from '@deck.gl/layers'
 import { MAP_RGB } from '../../map/palette.ts'
 
-/** A ring in the selection colour where the drone check is, so the answer has a visible "here". */
 export function createHereMarker(point: LngLat | null): Layer[] {
   if (!point) return []
   return [

@@ -9,7 +9,6 @@ type AircraftAirspaceProps = Readonly<{
   position: AircraftPosition
 }>
 
-/** "Which controlled airspace is this aircraft in?" for the aircraft Details card. */
 export function AircraftAirspace({ position }: AircraftAirspaceProps) {
   const { isPending, isError } = useAirspace()
   const zones = useZonesAt()(position)

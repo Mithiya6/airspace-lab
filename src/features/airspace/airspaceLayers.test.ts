@@ -72,4 +72,9 @@ describe('createAirspaceLayers', () => {
 
     expect(color(zone('B'), { index: 0, data: [], target: [] })).toEqual([96, 165, 250, 15])
   })
+
+  it('can stop taking clicks, so they reach the map below', () => {
+    const all = createAirspaceLayers([zone('B')], { selectedId: null, onSelect: vi.fn(), pickable: false })
+    expect(all.some((l) => l.props.pickable)).toBe(false)
+  })
 })

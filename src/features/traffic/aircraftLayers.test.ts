@@ -47,4 +47,9 @@ describe('createAircraftLayers', () => {
     expect(tag(null)?.props.data).toEqual([])
     expect(tag('a36659')?.props.data).toEqual([base])
   })
+
+  it('can stop taking clicks, so they reach the map below', () => {
+    const layers = createAircraftLayers([base], { selectedId: null, onSelect: vi.fn(), onHover: vi.fn(), pickable: false })
+    expect(layers.some((l) => l.props.pickable)).toBe(false)
+  })
 })

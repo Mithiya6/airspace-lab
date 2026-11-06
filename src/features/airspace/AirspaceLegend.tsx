@@ -21,7 +21,7 @@ export function AirspaceLegend() {
       </ul>
       {/* Scope, so "outside" is never read as "allowed": these are not the only rules that apply. */}
       <p className="m-0 text-xs text-fg-faint">
-        Not shown: Class E, special-use airspace, TFRs and terrain.
+        Not shown: Class E and terrain. TFRs and other restrictions have their own layers.
       </p>
     </figure>
   )

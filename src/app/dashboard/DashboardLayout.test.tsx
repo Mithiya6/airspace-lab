@@ -18,7 +18,7 @@ describe('DashboardLayout', () => {
         brand={null}
         startPanel={{ title: 'Layers', content: null, isOpen: false, onClose }}
         endPanel={closedEnd}
-        corner={null}
+        status={null}
       />,
     )
 
@@ -28,26 +28,26 @@ describe('DashboardLayout', () => {
         brand={null}
         startPanel={{ title: 'Layers', content: null, isOpen: true, onClose }}
         endPanel={closedEnd}
-        corner={null}
+        status={null}
       />,
     )
 
     expect(screen.getByRole('button', { name: 'Close Layers' })).toHaveFocus()
   })
 
-  it('keeps the brand and the corner notice on screen with every panel closed', () => {
+  it('keeps the brand and the status bar on screen with every panel closed', () => {
     render(
       <DashboardLayout
         map={<div />}
         brand={<h1>Airspace Lab</h1>}
         startPanel={{ title: 'Layers', content: null, isOpen: false, onClose: vi.fn() }}
         endPanel={closedEnd}
-        corner={<span>Not for operational use</span>}
+        status={<span>Not for operational use</span>}
       />,
     )
 
     expect(screen.getByRole('heading', { level: 1, name: 'Airspace Lab' })).toBeInTheDocument()
-    expect(screen.getByText('Not for operational use')).toBeInTheDocument()
+    expect(screen.getByRole('contentinfo')).toHaveTextContent('Not for operational use')
     expect(screen.queryByRole('complementary')).not.toBeInTheDocument()
   })
 })

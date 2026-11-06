@@ -3,7 +3,6 @@ import { CEILING_BANDS, CEILING_STYLE } from './style.ts'
 const date = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' })
 
 type UasGridLegendProps = Readonly<{
-  /** The grid's effective date (YYYY-MM-DD), once loaded. */
   effective: string | null
 }>
 

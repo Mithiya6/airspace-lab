@@ -7,14 +7,11 @@ export type ZoneGroup = {
   ident: string
   airspaceClass: AirspaceZone['airspaceClass']
   zones: AirspaceZone[]
-  /** The zone to open in Details: the lowest one, which is the core around the airport. */
   primary: AirspaceZone
 }
 
 const CLASS_ORDER: Record<AirspaceZone['airspaceClass'], number> = { B: 0, C: 1, D: 2 }
 
-// Box overlap, not exact shape overlap: a zone whose bounding box reaches into the view is close enough
-// to list, and it costs a few comparisons instead of polygon clipping.
 function touchesView(zone: AirspaceZone, [[west, south], [east, north]]: Bounds): boolean {
   const outline = zone.polygon[0] ?? []
   const lngs = outline.map(([lng]) => lng)

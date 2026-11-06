@@ -35,11 +35,7 @@ const fillColor = (cell: UasCell) => {
   return hexToRgba(hex, Math.round(fillAlpha * 255))
 }
 
-/**
- * The drone grid as tinted squares, with each cell's ceiling (ft AGL) written in it when zoomed in.
- * Not pickable: a click goes through to the airspace below, and the drone check reads the grid itself.
- * Draw order matters: this goes under the airspace outlines and the aircraft.
- */
+/** Tinted squares; ceiling numbers when zoomed. Not pickable so clicks reach airspace below. */
 export function createUasGridLayers(cells: readonly UasCell[], view: Bounds | null, viewWidthPx: number): Layer[] {
   const cellPx = view ? (UAS_CELL_DEG / (view[1][0] - view[0][0])) * viewWidthPx : 0
   const labelled = view && cellPx >= LABEL_MIN_CELL_PX ? cells.filter((cell) => isInView(centre(cell.southWest), view)) : []

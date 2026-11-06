@@ -30,3 +30,7 @@ export function mpsToFeetPerMinute(mps: number): number {
 export function metresToNauticalMiles(metres: number): number {
   return metres / METRES_PER_NAUTICAL_MILE
 }
+
+export function nauticalMilesToMetres(nauticalMiles: number): number {
+  return nauticalMiles * METRES_PER_NAUTICAL_MILE
+}

@@ -5,6 +5,11 @@ export type LngLat = [lng: number, lat: number]
 
 /** A rectangle on Earth: south-west corner, then north-east corner. */
 export type Bounds = [southWest: LngLat, northEast: LngLat]
+
+export function isInBounds([lng, lat]: LngLat, [[west, south], [east, north]]: Bounds): boolean {
+  return lng >= west && lng <= east && lat >= south && lat <= north
+}
+
 export const Longitude = z.number().min(-180).max(180)
 export const Latitude = z.number().min(-90).max(90)
 

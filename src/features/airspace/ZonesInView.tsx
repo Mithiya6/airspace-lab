@@ -7,17 +7,14 @@ import { useZoneSelection } from './zoneSelectionStore.ts'
 import { type ZoneGroup, groupZonesInView } from './groupZones.ts'
 
 type ZonesInViewProps = Readonly<{
-  // The visible map area; null means the whole region.
   view: Bounds | null
 }>
 
-// The group's full height range. The "not including" detail of a ceiling is shown in Details, not here.
 function range({ primary, zones }: ZoneGroup): string {
   const top = zones.reduce((highest, zone) => (zone.ceiling.altitudeM > highest.ceiling.altitudeM ? zone : highest), primary)
   return `${formatLimit(primary.floor)} – ${formatLimit(top.ceiling)}`
 }
 
-// The keyboard and screen-reader way to reach zones: polygons on the map cannot take focus.
 export function ZonesInView({ view }: ZonesInViewProps) {
   const { data, isPending, isError } = useAirspace()
   const select = useZoneSelection((s) => s.select)

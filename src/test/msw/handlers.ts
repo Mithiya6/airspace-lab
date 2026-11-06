@@ -2,6 +2,7 @@ import type { TrafficSnapshot } from '@common/aircraft.ts'
 import type { AirspaceSnapshot } from '@common/airspace.ts'
 import type { GroundElevation } from '@common/elevation.ts'
 import type { HealthResponse } from '@common/health.ts'
+import type { RestrictionSnapshot } from '@common/restrictions.ts'
 import type { UasGrid } from '@common/uas.ts'
 import { http, HttpResponse } from 'msw'
 
@@ -64,6 +65,25 @@ export const handlers = [
       cells: [{ southWest: [-122.075, 37.658], ceilingAglM: 30.48 }],
     }),
   ),
+  // Oracle Park's stadium circle, as the FAA provider shapes it.
+  http.get('*/api/restrictions', () =>
+    HttpResponse.json<RestrictionSnapshot>({
+      source: 'fixture',
+      restrictions: [
+        {
+          id: 'stadium-oracle',
+          kind: 'stadium',
+          name: 'Oracle Park',
+          floor: { reference: 'SFC' },
+          ceiling: { reference: 'AGL', altitudeM: 914.4, inclusive: true },
+          schedule: { type: 'event' },
+          geometry: { type: 'circle', center: [-122.3897, 37.7784], radiusM: 5556 },
+        },
+      ],
+    }),
+  ),
+  // The Bay Area's usual state: the feed answers, with nothing in the region.
+  http.get('*/api/tfrs', () => HttpResponse.json<RestrictionSnapshot>({ source: 'fixture', restrictions: [] })),
   // Flat ground at 50 ft wherever asked.
   http.get('*/api/elevation', ({ request }) => {
     const url = new URL(request.url)

@@ -62,9 +62,9 @@ describe('ZoneDetails', () => {
 
     expect(await screen.findByText('Hayward Class D')).toBeInTheDocument()
     expect(screen.getAllByRole('definition').map((d) => d.textContent)).toEqual([
+      'Hayward Class D',
       'Surface',
       'Below 1,500 ft MSL',
-      'Class D',
       'Part-time (hours not in this data)',
     ])
   })
@@ -74,15 +74,24 @@ describe('ZoneDetails', () => {
     useZoneSelection.getState().selectAt(OVER_HAYWARD, 'sfo-b-3000')
     renderWithQuery(<ZoneDetails />)
 
-    const stack = await screen.findByRole('region', { name: '2 zones over this point' })
+    const stack = await screen.findByRole('list', { name: '2 zones over this point' })
     const rows = within(stack).getAllByRole('button')
     expect(rows.map((r) => r.textContent)).toEqual(['HWD Class DSurface – Below 1,500 ft MSL', 'SFO Class B3,000 ft MSL – 10,000 ft MSL'])
     expect(rows[1]).toHaveAttribute('aria-pressed', 'true')
-    expect(screen.getByRole('heading', { name: 'SFO Class B' })).toBeInTheDocument()
+    expect(screen.getByText('San Francisco Class B')).toBeInTheDocument()
 
     fireEvent.click(rows[0] ?? stack)
-    expect(screen.getByRole('heading', { name: 'HWD Class D' })).toBeInTheDocument()
+    expect(screen.getByText('Hayward Class D')).toBeInTheDocument()
     expect(useZoneSelection.getState().point).toEqual(OVER_HAYWARD)
+  })
+
+  it('shows a single zone as facts, not a one-row list plus the same facts again', async () => {
+    useZoneSelection.getState().selectAt(OVER_HAYWARD, 'hwd-d')
+    renderWithQuery(<ZoneDetails />)
+
+    expect(await screen.findByText('Hayward Class D')).toBeInTheDocument()
+    expect(screen.queryByRole('list')).not.toBeInTheDocument()
+    expect(screen.queryByText(/zone over this point/)).not.toBeInTheDocument()
   })
 
   it('says so when the selected zone is not in the data', async () => {

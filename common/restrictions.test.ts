@@ -42,7 +42,7 @@ const tfr = {
   name: 'DISNEYLAND THEME PARK, ANAHEIM',
   floor: { reference: 'SFC' },
   ceiling: { reference: 'AGL', altitudeM: feetToMetres(3000), inclusive: true },
-  schedule: { type: 'window', from: null, to: null },
+  schedule: { type: 'window', periods: [{ from: null, to: null, daily: null }] },
   geometry: { type: 'polygon', polygon: [square] },
 }
 
@@ -86,9 +86,23 @@ describe('Restriction', () => {
     expect(Restriction.safeParse({ ...warningArea, ceiling: null }).success).toBe(true)
   })
 
-  it('rejects a time window that ends before it starts', () => {
-    const schedule = { type: 'window', from: '2027-03-14T18:00:00Z', to: '2026-11-01T18:00:00Z' }
-    expect(Restriction.safeParse({ ...tfr, schedule }).success).toBe(false)
+  it('rejects a period that ends before it starts', () => {
+    const periods = [{ from: '2027-03-14T18:00:00Z', to: '2026-11-01T18:00:00Z', daily: null }]
+    expect(Restriction.safeParse({ ...tfr, schedule: { type: 'window', periods } }).success).toBe(false)
+  })
+
+  it('accepts daily hours that cross midnight, and rejects a malformed time', () => {
+    // Real TFR 6/4198 (Pagosa Springs): 14:00–23:59 UTC each day, 1–7 Nov 2026.
+    const period = { from: '2026-11-01T14:00:00Z', to: '2026-11-07T23:59:00Z', daily: { start: '14:00', end: '23:59' } }
+    const window = (daily: unknown) => ({ ...tfr, schedule: { type: 'window', periods: [{ ...period, daily }] } })
+
+    expect(Restriction.safeParse(window(period.daily)).success).toBe(true)
+    expect(Restriction.safeParse(window({ start: '22:00', end: '02:00' })).success).toBe(true)
+    expect(Restriction.safeParse(window({ start: '24:00', end: '02:00' })).success).toBe(false)
+  })
+
+  it('needs at least one period in a window', () => {
+    expect(Restriction.safeParse({ ...tfr, schedule: { type: 'window', periods: [] } }).success).toBe(false)
   })
 
   it('rejects special-use airspace without its type, and a malformed NOTAM number', () => {

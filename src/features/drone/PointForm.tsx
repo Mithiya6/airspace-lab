@@ -1,4 +1,4 @@
-import type { LngLat } from '@common/geo.ts'
+import { isInBounds, type LngLat } from '@common/geo.ts'
 import { type FormEvent, useId, useState } from 'react'
 import { activeRegion } from '../../shared/config/region.ts'
 import { Button } from '../../shared/ui/Button.tsx'
@@ -10,10 +10,7 @@ type PointFormProps = Readonly<{
 const inputClass =
   'h-9 w-full min-w-0 rounded-control border border-control bg-canvas px-2.5 text-fg placeholder:text-fg-faint focus-visible:outline-2 focus-visible:outline-focus'
 
-/**
- * The keyboard path to the drone check: a map click is mouse-only, so a place can also be typed in.
- * Accepts the region's own bounds only, which is all the data covers.
- */
+/** Keyboard path for a drone check: type a point inside the region's bounds. */
 export function PointForm({ onCheck }: PointFormProps) {
   const [lat, setLat] = useState('')
   const [lng, setLng] = useState('')
@@ -25,10 +22,9 @@ export function PointForm({ onCheck }: PointFormProps) {
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     const point: LngLat = [Number(lng), Number(lat)]
-    const [[west, south], [east, north]] = activeRegion.dataBounds
     if (lat.trim() === '' || lng.trim() === '' || !point.every(Number.isFinite)) {
       setError('Enter latitude and longitude as decimal degrees, e.g. 37.6213 and -122.3790.')
-    } else if (point[0] < west || point[0] > east || point[1] < south || point[1] > north) {
+    } else if (!isInBounds(point, activeRegion.dataBounds)) {
       setError(`That point is outside the ${activeRegion.name} data.`)
     } else {
       setError(null)

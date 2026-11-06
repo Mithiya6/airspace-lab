@@ -1,13 +1,11 @@
 import { AirspaceSnapshot } from '@common/airspace.ts'
 import type { Bounds } from '@common/geo.ts'
 import type { AirspaceProvider } from '../AirspaceProvider.ts'
-import { UpstreamError } from '../errors.ts'
-import { fetchJson } from '../fetchJson.ts'
+import { FAA_ARCGIS_SERVICES, fetchGeoJsonFeatures } from '../arcgis.ts'
 import { createPromiseCache } from '../promiseCache.ts'
-import { RawResponse, toZoneList } from './normalise.ts'
+import { toZoneList } from './normalise.ts'
 
-const QUERY_URL =
-  'https://services6.arcgis.com/ssFJjBXIUyZDrSYZ/arcgis/rest/services/Class_Airspace/FeatureServer/0/query'
+const QUERY_URL = `${FAA_ARCGIS_SERVICES}/Class_Airspace/FeatureServer/0/query`
 const OUT_FIELDS = [
   'GLOBAL_ID',
   'IDENT',
@@ -61,24 +59,13 @@ export function createFaaAirspaceProvider({
   const cached = createPromiseCache<AirspaceSnapshot>({ ttlMs: cacheMs, now })
 
   async function fetchSnapshot(bounds: Bounds): Promise<AirspaceSnapshot> {
-    const json = await fetchJson(airspaceQueryUrl(bounds), {
+    const features = await fetchGeoJsonFeatures(airspaceQueryUrl(bounds), {
       fetch,
       timeoutMs,
       maxBytes: MAX_RESPONSE_BYTES,
       source: 'FAA airspace',
     })
-    const body = RawResponse.safeParse(json)
-    if (!body.success) throw new UpstreamError('FAA airspace response has an unexpected shape')
-    // A partial answer would silently drop zones, which is worse than no answer.
-    if (body.data.exceededTransferLimit || body.data.properties?.exceededTransferLimit) {
-      throw new UpstreamError('FAA airspace response was truncated')
-    }
-
-    return AirspaceSnapshot.parse({
-      source: 'faa',
-      effective: null,
-      zones: toZoneList(body.data.features).slice(0, MAX_ZONES),
-    })
+    return AirspaceSnapshot.parse({ source: 'faa', effective: null, zones: toZoneList(features).slice(0, MAX_ZONES) })
   }
 
   return {

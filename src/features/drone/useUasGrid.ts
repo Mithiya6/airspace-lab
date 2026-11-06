@@ -4,10 +4,7 @@ import { activeRegion } from '../../shared/config/region.ts'
 
 const HOUR_MS = 60 * 60 * 1000
 
-/**
- * The FAA drone grid for the active region. About 180 KB, so it loads only once something needs it
- * (the map layer switched on, or a drone check); after that it stays fresh for an hour, with no polling.
- */
+/** FAA drone grid. Loaded only when the layer or a check needs it; stays fresh for an hour. */
 export function useUasGrid({ enabled }: { enabled: boolean }) {
   return useQuery({
     queryKey: uasGridKeys.region(activeRegion.id),

@@ -25,6 +25,18 @@ const Geometry = z.discriminatedUnion('type', [
   z.object({ type: z.literal('circle'), center: z.tuple([Longitude, Latitude]), radiusM: z.number().positive() }),
 ])
 
+const UtcTime = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/)
+
+/** A published period, in UTC. null `from` or `to` means "not stated" (a permanent TFR has neither). */
+const Period = z
+  .object({
+    from: z.iso.datetime().nullable(),
+    to: z.iso.datetime().nullable(),
+    // Only between these times of day on each day of the period; `end` before `start` crosses midnight.
+    daily: z.object({ start: UtcTime, end: UtcTime }).nullable(),
+  })
+  .refine(({ from, to }) => from === null || to === null || from < to, 'A period must end after it starts')
+
 /**
  * When a restriction applies, as far as the data says. None of these mean "active now": part-time hours and
  * events are announced elsewhere (NOTAMs, SEAMS), so the app can only repeat what was published.
@@ -35,9 +47,8 @@ const Schedule = z.discriminatedUnion('type', [
   z.object({ type: z.literal('part-time'), text: z.string().max(300).nullable() }),
   // From one hour before to one hour after a covered event; event times are not in this data.
   z.object({ type: z.literal('event') }),
-  z
-    .object({ type: z.literal('window'), from: z.iso.datetime().nullable(), to: z.iso.datetime().nullable() })
-    .refine(({ from, to }) => from === null || to === null || from < to, 'Window must end after it starts'),
+  // A TFR can list several separate periods, e.g. three afternoons of an air show.
+  z.object({ type: z.literal('window'), periods: z.array(Period).min(1).max(20) }),
 ])
 
 const Common = z.object({

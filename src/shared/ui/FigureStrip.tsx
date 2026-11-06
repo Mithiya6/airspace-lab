@@ -3,10 +3,6 @@ import { cn } from './cn.ts'
 
 type Figure = Readonly<{ label: string; value: ReactNode }>
 
-/**
- * The headline figures of a panel in one strip: rules above and below, 1px dividers between, no fill.
- * Each figure is as wide as it needs (it never wraps) and the rest of the width is shared out evenly.
- */
 export function FigureStrip({ figures }: Readonly<{ figures: readonly Figure[] }>) {
   return (
     <dl className="m-0 flex border-y border-line">

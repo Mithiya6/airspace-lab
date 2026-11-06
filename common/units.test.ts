@@ -7,6 +7,7 @@ import {
   metresToNauticalMiles,
   mpsToFeetPerMinute,
   mpsToKnots,
+  nauticalMilesToMetres,
 } from './units.ts'
 
 describe('units', () => {
@@ -25,7 +26,8 @@ describe('units', () => {
     expect(mpsToFeetPerMinute(feetPerMinuteToMps(1500))).toBeCloseTo(1500)
   })
 
-  it('converts metres to nautical miles', () => {
+  it('converts metres and nautical miles', () => {
     expect(metresToNauticalMiles(1852)).toBe(1)
+    expect(nauticalMilesToMetres(3)).toBe(5556)
   })
 })
