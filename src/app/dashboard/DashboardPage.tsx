@@ -24,6 +24,7 @@ import {
   TrafficSummary,
   useAircraftSelection,
   useSelectedAircraft,
+  useTraffic,
 } from '../../features/traffic/index.ts'
 import { MAP_HEX } from '../../map/palette.ts'
 import { activeRegion } from '../../shared/config/region.ts'
@@ -65,6 +66,7 @@ export default function DashboardPage() {
   const selectZonePoint = useZoneSelection((s) => s.selectPoint)
   const zonesAt = useZonesAt()
   const airspaceZones = loadState(useAirspace(), ({ zones }) => zones)
+  const traffic = loadState(useTraffic(), ({ aircraft }) => aircraft)
   const checking = useDroneCheckMode((s) => s.active)
   const setChecking = useDroneCheckMode((s) => s.setActive)
 
@@ -237,7 +239,7 @@ export default function DashboardPage() {
               isOpen: selectedZoneId !== null || zonePoint !== null,
               onClose: () => selectZone(null),
               content: checking && zonePoint ? (
-                <DroneCheck point={zonePoint} zones={airspaceZones} tfrs={tfrs} charted={charted} />
+                <DroneCheck point={zonePoint} zones={airspaceZones} tfrs={tfrs} charted={charted} traffic={traffic} />
               ) : (
                 <ZoneDetails />
               ),

@@ -96,5 +96,13 @@ VIEWPORTS.forEach(({ name, width, height }) => {
       cy.get('#dashboard-end-panel').should('contain.text', 'LAANC')
       scan()
     })
+
+    it('drone check with manned traffic nearby', () => {
+      openPanel('Airspace')
+      // Next to the fixture's low UPS948 near Oakland.
+      checkPoint('37.7050', '-122.2100')
+      cy.get('#dashboard-end-panel').should('contain.text', 'UPS948')
+      scan()
+    })
   })
 })
