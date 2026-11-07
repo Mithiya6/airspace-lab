@@ -1,4 +1,4 @@
-# Airspace Lab — demo script (about 5 minutes)
+# Airspace Lab — demo script (about 6 minutes)
 
 Live: https://airspace-lab.mithiya.workers.dev
 
@@ -11,6 +11,9 @@ Live: https://airspace-lab.mithiya.workers.dev
   answer comes back fast.
 - **Back-up.** On Sunday evening, take a screenshot of a drone check that lists nearby aircraft, in case the sky
   is quiet during the meeting.
+- **Ceiling evidence.** On Monday morning, turn on the Ceiling evidence layer and note the coverage line (aim for
+  more than 90% of minutes). Pick one striking cell: a ceiling above 0 ft with several low passes, ideally on a
+  helicopter route. Write down its coordinates for the point form and take a screenshot of it.
 
 ## 1. The problem (30 seconds)
 
@@ -42,16 +45,35 @@ Live: https://airspace-lab.mithiya.workers.dev
 > "It states facts and never gives a fly or no-fly verdict, the same way the FAA does. It also says what it can't
 > see: other drones and aircraft without ADS-B."
 
-## 4. How it's built (1 minute, if they ask)
+## 4. Ceiling evidence (1 minute)
+
+1. Open **Layers** and turn on **Ceiling evidence**. Read the legend's coverage line aloud, e.g. "Last 24 h · data
+   for 1,380 of 1,440 minutes · ADS-B only".
+2. Check the striking cell you picked in the point form. Read the evidence section in the drone check, e.g.
+   "6 low passes by 4 manned aircraft no higher than 500 ft above the 200 ft drone ceiling; lowest about 350 ft
+   above ground", and the line under it: ADS-B only, heights approximate, evidence, not a ruling.
+
+> "The FAA sets drone ceilings near airports from expert review and a model of manned-aircraft altitudes. That
+> work is internal and periodic. I built a public, continuous check: every minute it records low manned traffic,
+> then shows cell by cell where real aircraft pass close to the drone ceiling. It's evidence for review, not a
+> verdict. ADS-B misses aircraft without transponders, and heights come from pressure altitude, so I show the
+> data window and those limits next to every number."
+
+Don't say the FAA ceilings are wrong, or that nobody has solved this. If asked, say "no public, continuous tool
+exists that I could find".
+
+## 5. How it's built (1 minute, if they ask)
 
 - **Backend-for-frontend (BFF) on Cloudflare Workers:** the browser only ever calls our own `/api`, and each
   source sits behind a provider adapter.
 - **Shared KV cache with a stale fallback:** if the FAA is down, the map still shows chart data up to a week old.
   TFRs are never served stale; the app says "TFRs unavailable" instead.
-- **Pure, tested domain logic:** `trafficNear`, `zonesAt` and `restrictionsAt`. There are 344 unit tests, plus an
+- **Pure, tested domain logic:** `trafficNear`, `zonesAt` and `restrictionsAt`. There are 389 unit tests, plus an
   axe accessibility scan and phone layout checks in CI.
+- **Ceiling evidence on the free plan:** a minute cron stores only candidate sightings to stay under D1's free
+  write limit, ceilings are read from one KV value, and pass counts are worked out when the cached route is read.
 
-## 5. What a real UTM system would add next
+## 6. What a real UTM system would add next
 
 - **Remote ID:** drones broadcasting their own position, so drones can see other drones.
 - **Strategic deconfliction:** operators file their intended volumes ahead of time, and conflicts are found before
