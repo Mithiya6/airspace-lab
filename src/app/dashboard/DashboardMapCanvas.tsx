@@ -5,6 +5,8 @@ import { useAirspace, useZoneSelection } from '../../features/airspace/index.ts'
 import { createHereMarker } from '../../features/drone/hereMarker.ts'
 import { useUasGrid } from '../../features/drone/index.ts'
 import { createUasGridLayers } from '../../features/drone/uasGridLayers.ts'
+import { createEvidenceLayers } from '../../features/evidence/evidenceLayers.ts'
+import { useCeilingEvidence } from '../../features/evidence/useCeilingEvidence.ts'
 import { useRestrictions, useTfrs } from '../../features/restrictions/index.ts'
 import { createRestrictionLayers } from '../../features/restrictions/restrictionLayers.ts'
 import { createAircraftLayers, type AircraftHover } from '../../features/traffic/aircraftLayers.ts'
@@ -33,6 +35,8 @@ export default function DashboardMapCanvas() {
   const showAirspace = useLayerVisibility((s) => s.visible.airspace)
   const showUasGrid = useLayerVisibility((s) => s.visible.uasGrid)
   const { data: uasGrid } = useUasGrid({ enabled: showUasGrid })
+  const showEvidence = useLayerVisibility((s) => s.visible.ceilingEvidence)
+  const { data: evidence } = useCeilingEvidence({ enabled: showEvidence })
   const showTfrs = useLayerVisibility((s) => s.visible.tfrs)
   const showRestrictions = useLayerVisibility((s) => s.visible.restrictions)
   const { data: tfrs } = useTfrs({ enabled: showTfrs })
@@ -49,6 +53,10 @@ export default function DashboardMapCanvas() {
         ? createUasGridLayers(uasGrid?.cells ?? [], view, widthPx)
         : [],
     [showUasGrid, uasGrid, view, widthPx],
+  )
+  const evidenceLayers = useMemo(
+    () => (showEvidence ? createEvidenceLayers(evidence?.cells ?? []) : []),
+    [showEvidence, evidence],
   )
   const airspaceLayers = useMemo(
     () =>
@@ -83,9 +91,10 @@ export default function DashboardMapCanvas() {
   )
   const hereLayers = useMemo(() => createHereMarker(checking ? zonePoint : null), [checking, zonePoint])
 
+  // Bottom to top: grid, ceiling evidence, airspace, restrictions, the check marker, traffic.
   const layers = useMemo(
-    () => [...uasGridLayers, ...airspaceLayers, ...restrictionLayers, ...hereLayers, ...aircraftLayers],
-    [uasGridLayers, airspaceLayers, restrictionLayers, hereLayers, aircraftLayers],
+    () => [...uasGridLayers, ...evidenceLayers, ...airspaceLayers, ...restrictionLayers, ...hereLayers, ...aircraftLayers],
+    [uasGridLayers, evidenceLayers, airspaceLayers, restrictionLayers, hereLayers, aircraftLayers],
   )
 
   const focusSelected = useEffectEvent((icao24: string) => {

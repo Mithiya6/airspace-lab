@@ -6,7 +6,9 @@ const STORAGE_KEY = 'airspace-lab:layers'
 describe('useLayerVisibility', () => {
   beforeEach(() => {
     localStorage.clear()
-    useLayerVisibility.setState({ visible: { traffic: true, airspace: true, tfrs: true, restrictions: true, uasGrid: false } })
+    useLayerVisibility.setState({
+      visible: { traffic: true, airspace: true, tfrs: true, restrictions: true, uasGrid: false, ceilingEvidence: false },
+    })
   })
 
   it('shows traffic by default and can hide it', () => {
@@ -39,6 +41,7 @@ describe('useLayerVisibility', () => {
       tfrs: true,
       restrictions: true,
       uasGrid: false,
+      ceilingEvidence: false,
     })
   })
 

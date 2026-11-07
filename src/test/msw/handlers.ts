@@ -1,5 +1,6 @@
 import type { TrafficSnapshot } from '@common/aircraft.ts'
 import type { AirspaceSnapshot } from '@common/airspace.ts'
+import type { CeilingEvidence } from '@common/ceilingEvidence.ts'
 import type { GroundElevation } from '@common/elevation.ts'
 import type { HealthResponse } from '@common/health.ts'
 import type { RestrictionSnapshot } from '@common/restrictions.ts'
@@ -84,6 +85,18 @@ export const handlers = [
   ),
   // The Bay Area's usual state: the feed answers, with nothing in the region.
   http.get('*/api/tfrs', () => HttpResponse.json<RestrictionSnapshot>({ source: 'fixture', restrictions: [] })),
+  // A full day of collection and no low passes, so the legend has a coverage line before a test overrides it.
+  http.get('*/api/ceiling-evidence', () => {
+    const windowEnd = 1_700_000_000_000
+    return HttpResponse.json<CeilingEvidence>({
+      region: 'sfbay',
+      windowStart: windowEnd - 24 * 60 * 60 * 1000,
+      windowEnd,
+      minutesExpected: 1440,
+      minutesCollected: 1440,
+      cells: [],
+    })
+  }),
   // Flat ground at 50 ft wherever asked.
   http.get('*/api/elevation', ({ request }) => {
     const url = new URL(request.url)

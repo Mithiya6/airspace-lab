@@ -14,6 +14,7 @@ import {
   ZonesInView,
 } from '../../features/airspace/index.ts'
 import { DroneCheck, PointForm, UasGridLegend, useUasGrid } from '../../features/drone/index.ts'
+import { EvidenceLegend } from '../../features/evidence/index.ts'
 import { RestrictionsLegend, TfrLegend, useRestrictions, useTfrs } from '../../features/restrictions/index.ts'
 import {
   AircraftDetails,
@@ -109,6 +110,7 @@ export default function DashboardPage() {
   const showTraffic = useLayerVisibility((s) => s.visible.traffic)
   const showAirspace = useLayerVisibility((s) => s.visible.airspace)
   const showUasGrid = useLayerVisibility((s) => s.visible.uasGrid)
+  const showEvidence = useLayerVisibility((s) => s.visible.ceilingEvidence)
   const showTfrs = useLayerVisibility((s) => s.visible.tfrs)
   const showRestrictions = useLayerVisibility((s) => s.visible.restrictions)
   const { data: uasGrid } = useUasGrid({ enabled: showUasGrid })
@@ -174,6 +176,15 @@ export default function DashboardPage() {
             className="-mx-2 w-[calc(100%+1rem)]"
           />
           {showUasGrid && <UasGridLegend effective={uasGrid?.effective ?? null} />}
+        </div>
+        <div className="flex flex-col gap-2 border-t border-line pt-4">
+          <Switch
+            label="Ceiling evidence"
+            checked={showEvidence}
+            onCheckedChange={(checked) => setLayerVisible('ceilingEvidence', checked)}
+            className="-mx-2 w-[calc(100%+1rem)]"
+          />
+          {showEvidence && <EvidenceLegend />}
         </div>
       </div>
     )
