@@ -1,10 +1,12 @@
 import { Hono } from 'hono'
 import { secureHeaders } from 'hono/secure-headers'
+import { CeilingEvidence, EVIDENCE_WINDOW_MS, type EvidenceAggregate } from '@common/ceilingEvidence.ts'
 import type { ApiError } from '@common/error.ts'
 import { isInBounds } from '@common/geo.ts'
 import type { HealthResponse } from '@common/health.ts'
 import { REGION_IDS, REGIONS } from '@common/regions.ts'
 import { z } from 'zod'
+import type { EvidenceStore } from './evidence/types.ts'
 import type { AirspaceProvider } from './providers/AirspaceProvider.ts'
 import type { ElevationProvider } from './providers/ElevationProvider.ts'
 import { UpstreamError } from './providers/errors.ts'
@@ -20,6 +22,8 @@ type AppDeps = {
   elevationProvider: ElevationProvider
   restrictionProvider: RestrictionProvider
   tfrProvider: RestrictionProvider
+  /** Counts of low passes. The worker uses D1; Node dev and the tests use an in-memory store. */
+  evidenceStore: EvidenceStore
   /** Resolves false when this client is over its limit. Without one, nothing is limited (local dev). */
   rateLimit?: (key: string) => Promise<boolean>
   /** Shared across server instances. Without one, each instance relies on its own memory (local dev). */
@@ -35,6 +39,8 @@ const SHARED_CACHE_POLICIES: Record<string, CachePolicy> = {
   '/api/uas-grid': CHART_POLICY,
   '/api/restrictions': CHART_POLICY,
   '/api/tfrs': { freshMs: 10 * 60 * 1000, staleMs: 0 },
+  // One D1 read of the 24 h window every 15 min. An hour of stale data stands in if that read fails.
+  '/api/ceiling-evidence': { freshMs: 15 * 60 * 1000, staleMs: HOUR_MS },
 }
 
 const RETRY_AFTER_SECONDS = 60
@@ -69,6 +75,7 @@ export function createApp({
   elevationProvider,
   restrictionProvider,
   tfrProvider,
+  evidenceStore,
   rateLimit,
   sharedCache,
 }: AppDeps) {
@@ -132,6 +139,29 @@ export function createApp({
     const snapshot = await tfrProvider.getRestrictions(REGIONS[query.data.region].dataBounds)
     c.header('Cache-Control', TFR_CACHE_CONTROL)
     return c.json(snapshot)
+  })
+
+  app.get('/ceiling-evidence', async (c) => {
+    const query = RegionQuery.safeParse(c.req.query())
+    if (!query.success) return c.json(invalidRegion, 400)
+    const windowEnd = Date.now()
+    const windowStart = windowEnd - EVIDENCE_WINDOW_MS
+    // Rethrown as an upstream failure so the shared cache can answer with its stale copy.
+    let aggregate: EvidenceAggregate
+    try {
+      aggregate = await evidenceStore.aggregate(windowStart, windowEnd)
+    } catch (cause) {
+      throw new UpstreamError('evidence store unavailable', { cause })
+    }
+    const body = CeilingEvidence.parse({
+      region: query.data.region,
+      windowStart,
+      windowEnd,
+      minutesExpected: EVIDENCE_WINDOW_MS / 60_000,
+      minutesCollected: aggregate.minutesCollected,
+      cells: aggregate.cells,
+    })
+    return c.json(body)
   })
 
   app.get('/elevation', async (c) => {

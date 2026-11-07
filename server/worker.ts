@@ -16,6 +16,7 @@ import {
 
 const config = parseServerEnv({ TRAFFIC_PROVIDER: env.TRAFFIC_PROVIDER, AIRSPACE_PROVIDER: env.AIRSPACE_PROVIDER })
 const trafficProvider = createTrafficProvider(config.TRAFFIC_PROVIDER)
+const evidenceStore = d1Store(env.EVIDENCE_DB)
 
 const app = createApp({
   trafficProvider,
@@ -24,6 +25,7 @@ const app = createApp({
   elevationProvider: createElevationProvider(config.AIRSPACE_PROVIDER),
   restrictionProvider: createRestrictionProvider(config.AIRSPACE_PROVIDER),
   tfrProvider: createTfrProvider(config.AIRSPACE_PROVIDER),
+  evidenceStore,
   rateLimit: async (key) => (await env.API_RATE_LIMITER.limit({ key })).success,
   sharedCache: {
     get: (key) => env.API_CACHE.get(key),
@@ -33,7 +35,7 @@ const app = createApp({
 
 async function scheduled(controller: ScheduledController): Promise<void> {
   await collectEvidence({
-    store: d1Store(env.EVIDENCE_DB),
+    store: evidenceStore,
     bounds: REGIONS.sfbay.dataBounds,
     runAt: controller.scheduledTime,
     getSnapshot: () => trafficProvider.getSnapshot(REGIONS.sfbay.dataBounds),

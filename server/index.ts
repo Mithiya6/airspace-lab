@@ -1,6 +1,7 @@
 import { serve } from '@hono/node-server'
 import { createApp } from './app.ts'
 import { parseServerEnv } from './env.ts'
+import { memoryStore } from './evidence/memoryStore.ts'
 import {
   createAirspaceProvider,
   createElevationProvider,
@@ -18,6 +19,7 @@ const app = createApp({
   elevationProvider: createElevationProvider(env.AIRSPACE_PROVIDER),
   restrictionProvider: createRestrictionProvider(env.AIRSPACE_PROVIDER),
   tfrProvider: createTfrProvider(env.AIRSPACE_PROVIDER),
+  evidenceStore: memoryStore(),
 })
 
 serve({ fetch: app.fetch, port: env.BFF_PORT }, (info) => {
