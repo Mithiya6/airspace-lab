@@ -104,5 +104,13 @@ VIEWPORTS.forEach(({ name, width, height }) => {
       cy.get('#dashboard-end-panel').should('contain.text', 'UPS948')
       scan()
     })
+
+    it('drone check with ceiling evidence', () => {
+      openPanel('Airspace')
+      // Inside the seeded San Carlos cell (server/evidence/fixtureEvidence.ts).
+      checkPoint('37.51250615', '-122.25418226')
+      cy.get('#dashboard-end-panel').should('contain.text', 'low passes by')
+      scan()
+    })
   })
 })

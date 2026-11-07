@@ -14,7 +14,7 @@ import {
   ZonesInView,
 } from '../../features/airspace/index.ts'
 import { DroneCheck, PointForm, UasGridLegend, useUasGrid } from '../../features/drone/index.ts'
-import { EvidenceLegend } from '../../features/evidence/index.ts'
+import { EvidenceLegend, useCeilingEvidence } from '../../features/evidence/index.ts'
 import { RestrictionsLegend, TfrLegend, useRestrictions, useTfrs } from '../../features/restrictions/index.ts'
 import {
   AircraftDetails,
@@ -116,6 +116,7 @@ export default function DashboardPage() {
   const { data: uasGrid } = useUasGrid({ enabled: showUasGrid })
   const tfrs = loadState(useTfrs({ enabled: checking || showTfrs }), ({ restrictions }) => restrictions)
   const charted = loadState(useRestrictions({ enabled: checking || showRestrictions }), ({ restrictions }) => restrictions)
+  const evidence = loadState(useCeilingEvidence({ enabled: checking || showEvidence }))
   const setLayerVisible = useLayerVisibility((s) => s.setVisible)
   const view = useMapView((s) => s.bounds)
 
@@ -250,7 +251,7 @@ export default function DashboardPage() {
               isOpen: selectedZoneId !== null || zonePoint !== null,
               onClose: () => selectZone(null),
               content: checking && zonePoint ? (
-                <DroneCheck point={zonePoint} zones={airspaceZones} tfrs={tfrs} charted={charted} traffic={traffic} />
+                <DroneCheck point={zonePoint} zones={airspaceZones} tfrs={tfrs} charted={charted} traffic={traffic} evidence={evidence} />
               ) : (
                 <ZoneDetails />
               ),
