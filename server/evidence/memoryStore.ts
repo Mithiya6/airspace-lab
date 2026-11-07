@@ -6,7 +6,7 @@ import {
   cellKeyFromCorner,
   type EvidenceAggregate,
 } from '@common/ceilingEvidence.ts'
-import type { CellSeed, CollectionRun, EvidenceStore } from './types.ts'
+import { DuplicateRunError, type CellSeed, type CollectionRun, type EvidenceStore } from './types.ts'
 
 type StoredCell = CellSeed & { cellKey: string }
 
@@ -41,9 +41,7 @@ export function memoryStore(): EvidenceStore {
 
   return {
     async saveRun(run, incoming) {
-      if (runs.some((existing) => existing.runAt === run.runAt)) {
-        throw new Error(`collection run ${run.runAt} already recorded`)
-      }
+      if (runs.some((existing) => existing.runAt === run.runAt)) throw new DuplicateRunError(run.runAt)
       runs.push(run)
       for (const sighting of incoming) {
         sightings.push({

@@ -1,6 +1,10 @@
+import { CELL_INDEX_KEY } from '@common/ceilingEvidence.ts'
+import { REGIONS } from '@common/regions.ts'
 import { env } from 'cloudflare:workers'
 import { createApp } from './app.ts'
 import { parseServerEnv } from './env.ts'
+import { collectEvidence } from './evidence/collect.ts'
+import { d1Store } from './evidence/d1Store.ts'
 import {
   createAirspaceProvider,
   createElevationProvider,
@@ -11,9 +15,10 @@ import {
 } from './providers/index.ts'
 
 const config = parseServerEnv({ TRAFFIC_PROVIDER: env.TRAFFIC_PROVIDER, AIRSPACE_PROVIDER: env.AIRSPACE_PROVIDER })
+const trafficProvider = createTrafficProvider(config.TRAFFIC_PROVIDER)
 
-export default createApp({
-  trafficProvider: createTrafficProvider(config.TRAFFIC_PROVIDER),
+const app = createApp({
+  trafficProvider,
   airspaceProvider: createAirspaceProvider(config.AIRSPACE_PROVIDER),
   uasGridProvider: createUasGridProvider(config.AIRSPACE_PROVIDER),
   elevationProvider: createElevationProvider(config.AIRSPACE_PROVIDER),
@@ -25,3 +30,19 @@ export default createApp({
     put: (key, value, ttlSeconds) => env.API_CACHE.put(key, value, { expirationTtl: ttlSeconds }),
   },
 })
+
+async function scheduled(controller: ScheduledController): Promise<void> {
+  await collectEvidence({
+    store: d1Store(env.EVIDENCE_DB),
+    bounds: REGIONS.sfbay.dataBounds,
+    runAt: controller.scheduledTime,
+    getSnapshot: () => trafficProvider.getSnapshot(REGIONS.sfbay.dataBounds),
+    // Called only when the parsed index is missing or older than an hour, and before the traffic fetch.
+    readCellIndex: () => env.API_CACHE.get(CELL_INDEX_KEY),
+  })
+}
+
+export default {
+  fetch: app.fetch.bind(app),
+  scheduled,
+}

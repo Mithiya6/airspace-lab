@@ -1,6 +1,15 @@
 import type { EvidenceAggregate, Sighting } from '@common/ceilingEvidence.ts'
 import type { LngLat } from '@common/geo.ts'
 
+/** The minute was already stored. A cron retry hits this instead of writing a second row. */
+export class DuplicateRunError extends Error {
+  override readonly name = 'DuplicateRunError'
+
+  constructor(runAt: number) {
+    super(`collection run ${runAt} already recorded`)
+  }
+}
+
 /** One collection attempt. ok is false when the traffic fetch failed; error is null on success. */
 export type CollectionRun = {
   runAt: number

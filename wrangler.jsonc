@@ -4,11 +4,13 @@
   "main": "server/worker.ts",
   "tsconfig": "./tsconfig.worker.json",
   "compatibility_date": "2026-10-15",
+  // Ceiling-evidence collector. One run a minute; scheduledTime is that minute's timestamp.
+  "triggers": { "crons": ["* * * * *"] },
   "observability": { "enabled": true },
   "assets": {
     "directory": "./dist",
     "not_found_handling": "single-page-application",
-    "run_worker_first": ["/api/*"]
+    "run_worker_first": ["/api/*", "/__scheduled"]
   },
   // Per IP, per Cloudflare location. One open tab polls about 6 times a minute; the headroom covers
   // several people behind one shared IP (office, mobile network).

@@ -7,7 +7,7 @@ import {
   cellKeyFromCorner,
   type EvidenceAggregate,
 } from '@common/ceilingEvidence.ts'
-import type { CellSeed, EvidenceStore } from './types.ts'
+import { DuplicateRunError, type CellSeed, type EvidenceStore } from './types.ts'
 
 // Bound values arrive as reals, so the bucket id is cast back to a whole number.
 // Bind order follows the ? marks: pass bucket, window start, window end, pass buffer.
@@ -80,7 +80,12 @@ export function d1Store(db: D1Database): EvidenceStore {
             .bind(sighting.observedAt, cellKey(sighting.position), sighting.icao24, sighting.altitudeM),
         )
       }
-      await db.batch(statements)
+      try {
+        await db.batch(statements)
+      } catch (error) {
+        if (error instanceof Error && error.message.includes('UNIQUE constraint failed')) throw new DuplicateRunError(run.runAt)
+        throw error
+      }
     },
 
     async upsertCells(cells) {

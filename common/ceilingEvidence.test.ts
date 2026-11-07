@@ -6,9 +6,13 @@ import {
   EVIDENCE_WINDOW_MS,
   PASS_BUCKET_MS,
   PASS_BUFFER_M,
+  STORE_MARGIN_M,
   cellKey,
   cellKeyFromCorner,
+  toCandidatePasses,
   toSightings,
+  type CellIndex,
+  type Sighting,
 } from './ceilingEvidence.ts'
 import type { LngLat } from './geo.ts'
 import { REGIONS } from './regions.ts'
@@ -43,6 +47,8 @@ describe('windows', () => {
     expect(PASS_BUFFER_M).toBeCloseTo(feetToMetres(500))
     expect(PASS_BUCKET_MS).toBe(10 * 60 * 1000)
     expect(EVIDENCE_WINDOW_MS).toBe(24 * 60 * 60 * 1000)
+    expect(STORE_MARGIN_M).toBeCloseTo(feetToMetres(1_000))
+    expect(STORE_MARGIN_M).toBeGreaterThan(PASS_BUFFER_M)
   })
 })
 
@@ -139,5 +145,26 @@ describe('CeilingEvidence', () => {
     expect(CeilingEvidence.safeParse({ ...valid, cells: [{ ...cell, passes: 0 }] }).success).toBe(false)
     expect(CeilingEvidence.safeParse({ ...valid, cells: [{ ...cell, passes: 1.5 }] }).success).toBe(false)
     expect(CeilingEvidence.safeParse({ ...valid, cells: [{ ...cell, passes: 1, aircraft: 2 }] }).success).toBe(false)
+  })
+})
+
+describe('toCandidatePasses', () => {
+  const inside: LngLat = [-122.25418226, 37.51250615]
+  const ceilingAglM = 15.24
+  const groundMslM = 3
+  const index: CellIndex = { [cellKey(inside)]: [ceilingAglM, groundMslM] }
+  const limit = groundMslM + ceilingAglM + STORE_MARGIN_M
+
+  function sighting(altitudeM: number, position: LngLat = inside): Sighting {
+    return { observedAt: 1_700_000_000_000, icao24: 'abc123', position, altitudeM }
+  }
+
+  it('keeps a sighting exactly at the ceiling plus the 1,000 ft margin', () => {
+    expect(toCandidatePasses([sighting(limit)], index)).toEqual([sighting(limit)])
+  })
+
+  it('drops a sighting one metre above the margin, and one outside the grid', () => {
+    const elsewhere: LngLat = [-122, 37.5]
+    expect(toCandidatePasses([sighting(limit + 1), sighting(limit, elsewhere)], index)).toEqual([])
   })
 })

@@ -18,6 +18,15 @@ export const PASS_BUCKET_MS = 10 * 60 * 1000
 export const EVIDENCE_WINDOW_MS = 24 * 60 * 60 * 1000
 
 /**
+ * A sighting this close above the drone ceiling is stored. 1,000 ft, wider than the 500 ft pass buffer,
+ * so the buffer can change later without losing rows already collected.
+ */
+export const STORE_MARGIN_M = feetToMetres(1_000)
+
+/** One KV value, no expiry: cell key → [ceiling metres AGL, ground metres MSL]. */
+export const CELL_INDEX_KEY = 'evidence:cells:v1'
+
+/**
  * Floor index of the cell that contains this point. A point on the east or north edge belongs to the
  * next cell, the same rule as cellAt().
  */
@@ -56,6 +65,24 @@ export function toSightings(snapshot: TrafficSnapshot, bounds: Bounds, observedA
     })
   }
   return sightings
+}
+
+/** cell key → [ceiling metres AGL, ground metres MSL]. */
+export const CellIndex = z.record(z.string(), z.tuple([z.number().nonnegative(), z.number().nonnegative()]))
+
+export type CellIndex = z.infer<typeof CellIndex>
+
+/** Keeps sightings whose cell is in the index and whose height above that ground is within the store margin. */
+export function toCandidatePasses(sightings: readonly Sighting[], cellIndex: CellIndex): Sighting[] {
+  const kept: Sighting[] = []
+  for (const sighting of sightings) {
+    const entry = cellIndex[cellKey(sighting.position)]
+    if (entry === undefined) continue
+    const [ceilingAglM, groundMslM] = entry
+    if (sighting.altitudeM - groundMslM > ceilingAglM + STORE_MARGIN_M) continue
+    kept.push(sighting)
+  }
+  return kept
 }
 
 export const CeilingEvidenceCell = z
