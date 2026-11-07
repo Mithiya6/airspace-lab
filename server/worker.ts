@@ -20,4 +20,8 @@ export default createApp({
   restrictionProvider: createRestrictionProvider(config.AIRSPACE_PROVIDER),
   tfrProvider: createTfrProvider(config.AIRSPACE_PROVIDER),
   rateLimit: async (key) => (await env.API_RATE_LIMITER.limit({ key })).success,
+  sharedCache: {
+    get: (key) => env.API_CACHE.get(key),
+    put: (key, value, ttlSeconds) => env.API_CACHE.put(key, value, { expirationTtl: ttlSeconds }),
+  },
 })

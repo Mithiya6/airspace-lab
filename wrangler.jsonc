@@ -19,6 +19,9 @@
       "simple": { "limit": 120, "period": 60 }
     }
   ],
+  // Shared by every Worker instance, unlike memory: chart data survives instance restarts, and a stale copy
+  // stands in when the FAA fails.
+  "kv_namespaces": [{ "binding": "API_CACHE", "id": "592d41cccf6c40c2ab6b30705d38c1a6" }],
   "vars": {
     "TRAFFIC_PROVIDER": "adsblol",
     "AIRSPACE_PROVIDER": "faa"
