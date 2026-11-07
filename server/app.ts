@@ -11,6 +11,7 @@ import { UpstreamError } from './providers/errors.ts'
 import type { RestrictionProvider } from './providers/RestrictionProvider.ts'
 import type { TrafficProvider } from './providers/TrafficProvider.ts'
 import type { UasGridProvider } from './providers/UasGridProvider.ts'
+import { sharedCacheMiddleware, type CachePolicy, type SharedCache } from './sharedCache.ts'
 
 type AppDeps = {
   trafficProvider: TrafficProvider
@@ -21,6 +22,19 @@ type AppDeps = {
   tfrProvider: RestrictionProvider
   /** Resolves false when this client is over its limit. Without one, nothing is limited (local dev). */
   rateLimit?: (key: string) => Promise<boolean>
+  /** Shared across server instances. Without one, each instance relies on its own memory (local dev). */
+  sharedCache?: SharedCache
+}
+
+const HOUR_MS = 60 * 60 * 1000
+const CHART_POLICY: CachePolicy = { freshMs: 24 * HOUR_MS, staleMs: 7 * 24 * HOUR_MS }
+// Shared cache policies by route. A TFR list is never served stale: "TFRs unavailable" beats an old list.
+// Traffic is not here: it changes every few seconds.
+const SHARED_CACHE_POLICIES: Record<string, CachePolicy> = {
+  '/api/airspace': CHART_POLICY,
+  '/api/uas-grid': CHART_POLICY,
+  '/api/restrictions': CHART_POLICY,
+  '/api/tfrs': { freshMs: 10 * 60 * 1000, staleMs: 0 },
 }
 
 const RETRY_AFTER_SECONDS = 60
@@ -56,6 +70,7 @@ export function createApp({
   restrictionProvider,
   tfrProvider,
   rateLimit,
+  sharedCache,
 }: AppDeps) {
   const app = new Hono().basePath('/api')
 
@@ -72,6 +87,8 @@ export function createApp({
       return c.json(body, 429)
     })
   }
+
+  if (sharedCache) app.use(sharedCacheMiddleware(sharedCache, SHARED_CACHE_POLICIES))
 
   app.get('/health', (c) => {
     const body: HealthResponse = { status: 'ok', time: new Date().toISOString() }

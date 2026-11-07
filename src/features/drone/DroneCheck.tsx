@@ -1,3 +1,4 @@
+import type { Aircraft } from '@common/aircraft.ts'
 import type { AirspaceZone } from '@common/airspace.ts'
 import { isInBounds, type LngLat } from '@common/geo.ts'
 import { feetToMetres, metresToFeet } from '@common/units.ts'
@@ -7,6 +8,7 @@ import { loadState, type LoadState } from '../../shared/loadState.ts'
 import { cn } from '../../shared/ui/cn.ts'
 import { droneCheck, type DroneFinding, type RestrictionSource } from './droneCheck.ts'
 import { findingText } from './findingText.ts'
+import { NearbyTraffic } from './NearbyTraffic.tsx'
 import { useGroundElevation } from './useGroundElevation.ts'
 import { useUasGrid } from './useUasGrid.ts'
 
@@ -22,9 +24,10 @@ type DroneCheckProps = Readonly<{
   zones: LoadState<readonly AirspaceZone[]>
   tfrs: RestrictionSource
   charted: RestrictionSource
+  traffic: LoadState<readonly Aircraft[]>
 }>
 
-export function DroneCheck({ point, zones, tfrs, charted }: DroneCheckProps) {
+export function DroneCheck({ point, zones, tfrs, charted, traffic }: DroneCheckProps) {
   const [heightFt, setHeightFt] = useState(DEFAULT_HEIGHT_FT)
   const heightId = useId()
   // The map's camera is free but its data stops at the region, so an empty answer out there would mean nothing.
@@ -89,6 +92,8 @@ export function DroneCheck({ point, zones, tfrs, charted }: DroneCheckProps) {
           )
         })}
       </ul>
+
+      {inRegion && <NearbyTraffic point={point} traffic={traffic} ground={ground} />}
 
       <p className="m-0 text-xs text-fg-faint">
         {groundMslM !== null && `Ground about ${feet.format(metresToFeet(groundMslM))} ft above sea level (approximate). `}

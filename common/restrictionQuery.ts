@@ -1,17 +1,6 @@
 import { isInPolygon } from './airspaceQuery.ts'
-import type { LngLat } from './geo.ts'
+import { distanceM, type LngLat } from './geo.ts'
 import type { Restriction } from './restrictions.ts'
-
-const EARTH_RADIUS_M = 6_371_000
-
-/** Great-circle distance; exact enough for a 3 NM stadium radius at any latitude. */
-function distanceM([lng1, lat1]: LngLat, [lng2, lat2]: LngLat): number {
-  const rad = Math.PI / 180
-  const a =
-    Math.sin(((lat2 - lat1) * rad) / 2) ** 2 +
-    Math.cos(lat1 * rad) * Math.cos(lat2 * rad) * Math.sin(((lng2 - lng1) * rad) / 2) ** 2
-  return 2 * EARTH_RADIUS_M * Math.asin(Math.sqrt(a))
-}
 
 export function isOverPoint({ geometry }: Restriction, point: LngLat): boolean {
   return geometry.type === 'circle' ? distanceM(geometry.center, point) <= geometry.radiusM : isInPolygon(point, geometry.polygon)
