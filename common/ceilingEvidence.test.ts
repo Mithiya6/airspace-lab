@@ -1,0 +1,143 @@
+import { describe, expect, it } from 'vitest'
+import { Aircraft, TrafficSnapshot } from './aircraft.ts'
+import {
+  CeilingEvidence,
+  COLLECT_MAX_MSL_M,
+  EVIDENCE_WINDOW_MS,
+  PASS_BUCKET_MS,
+  PASS_BUFFER_M,
+  cellKey,
+  cellKeyFromCorner,
+  toSightings,
+} from './ceilingEvidence.ts'
+import type { LngLat } from './geo.ts'
+import { REGIONS } from './regions.ts'
+import { feetToMetres } from './units.ts'
+
+describe('cell keys', () => {
+  it('puts a point exactly on a 30″ line in the cell to the east', () => {
+    // -122.25° is exactly 14,670 cells of 30″ west of the meridian, so it is a real grid line.
+    expect(cellKey([-122.25, 37.5])).toBe('-14670:4500')
+    expect(cellKey([-122.2500001, 37.5])).toBe('-14671:4500')
+  })
+
+  it('matches a float-rounded corner to a point inside the cell', () => {
+    const corner: LngLat = [-122.38333333334, 37.5]
+    const inside: LngLat = [-122.38, 37.5]
+    expect(cellKeyFromCorner(corner)).toBe(cellKey(inside))
+    // Floor on the corner itself steps into the cell to the west. Corners must use round.
+    expect(cellKey(corner)).not.toBe(cellKeyFromCorner(corner))
+  })
+
+  it('matches a real San Carlos corner to the FAA centre inside that cell', () => {
+    // Same centre the FAA layer reports, and the south-west corner faa-uas/normalise.ts stores.
+    const corner: LngLat = [-122.25835, 37.50834]
+    const centre: LngLat = [-122.25418226, 37.51250615]
+    expect(cellKeyFromCorner(corner)).toBe(cellKey(centre))
+  })
+})
+
+describe('windows', () => {
+  it('stores the collection limits from the plan', () => {
+    expect(COLLECT_MAX_MSL_M).toBeCloseTo(feetToMetres(3_000))
+    expect(PASS_BUFFER_M).toBeCloseTo(feetToMetres(500))
+    expect(PASS_BUCKET_MS).toBe(10 * 60 * 1000)
+    expect(EVIDENCE_WINDOW_MS).toBe(24 * 60 * 60 * 1000)
+  })
+})
+
+function aircraft(overrides: {
+  icao24?: string
+  onGround?: boolean
+  position?: LngLat
+  altitudeM?: number | null
+}): Aircraft {
+  return Aircraft.parse({
+    icao24: 'abc123',
+    callsign: null,
+    onGround: false,
+    position: [-122.3, 37.6],
+    registration: null,
+    altitudeM: feetToMetres(1_000),
+    typeCode: null,
+    groundSpeedMps: null,
+    trackDeg: null,
+    verticalRateMps: null,
+    ...overrides,
+  })
+}
+
+function snapshot(list: Aircraft[]): TrafficSnapshot {
+  return TrafficSnapshot.parse({
+    time: '2026-11-07T12:00:00.000Z',
+    source: 'fixture',
+    aircraft: list,
+  })
+}
+
+describe('toSightings', () => {
+  const bounds = REGIONS.sfbay.dataBounds
+  const observedAt = 1_700_000_000_000
+
+  it('drops aircraft on the ground, above 3,000 ft, without an altitude, or outside the region', () => {
+    const kept = aircraft({})
+    const result = toSightings(
+      snapshot([
+        kept,
+        aircraft({ icao24: 'abc124', onGround: true }),
+        aircraft({ icao24: 'abc125', altitudeM: null }),
+        aircraft({ icao24: 'abc126', altitudeM: COLLECT_MAX_MSL_M + 0.01 }),
+        aircraft({ icao24: 'abc127', position: [-120, 37.6] }),
+      ]),
+      bounds,
+      observedAt,
+    )
+    expect(result).toEqual([
+      { observedAt, icao24: 'abc123', position: kept.position, altitudeM: kept.altitudeM },
+    ])
+  })
+
+  it('keeps an aircraft exactly at 3,000 ft and exactly on the region corner', () => {
+    const corner = bounds[0]
+    const result = toSightings(
+      snapshot([aircraft({ position: corner, altitudeM: COLLECT_MAX_MSL_M })]),
+      bounds,
+      observedAt,
+    )
+    expect(result).toHaveLength(1)
+    expect(result[0]?.altitudeM).toBe(COLLECT_MAX_MSL_M)
+    expect(result[0]?.position).toEqual(corner)
+  })
+})
+
+describe('CeilingEvidence', () => {
+  const southWest: LngLat = [-122.25835, 37.50834]
+  const cell = {
+    southWest,
+    ceilingAglM: 0,
+    passes: 2,
+    aircraft: 1,
+    lowestAglM: -20,
+    lastSeen: 1_000,
+  }
+  const valid = {
+    region: 'sfbay',
+    windowStart: 0,
+    windowEnd: 60_000,
+    minutesExpected: 1,
+    minutesCollected: 1,
+    cells: [cell],
+  }
+
+  it('accepts a cell whose lowest pass is below the stored ground', () => {
+    expect(CeilingEvidence.safeParse(valid).success).toBe(true)
+  })
+
+  it('rejects a bad region, a reversed window, and a pass count that is not a positive integer', () => {
+    expect(CeilingEvidence.safeParse({ ...valid, region: 'gulf' }).success).toBe(false)
+    expect(CeilingEvidence.safeParse({ ...valid, windowStart: 10, windowEnd: 9 }).success).toBe(false)
+    expect(CeilingEvidence.safeParse({ ...valid, cells: [{ ...cell, passes: 0 }] }).success).toBe(false)
+    expect(CeilingEvidence.safeParse({ ...valid, cells: [{ ...cell, passes: 1.5 }] }).success).toBe(false)
+    expect(CeilingEvidence.safeParse({ ...valid, cells: [{ ...cell, passes: 1, aircraft: 2 }] }).success).toBe(false)
+  })
+})
