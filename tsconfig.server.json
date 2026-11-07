@@ -30,5 +30,5 @@
     "noFallthroughCasesInSwitch": true
   },
   "include": ["server", "common"],
-  "exclude": ["server/worker.ts"]
+  "exclude": ["server/worker.ts", "server/evidence/d1Store.ts"]
 }
