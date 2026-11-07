@@ -22,12 +22,12 @@
   // Shared by every Worker instance, unlike memory: chart data survives instance restarts, and a stale copy
   // stands in when the FAA fails.
   "kv_namespaces": [{ "binding": "API_CACHE", "id": "592d41cccf6c40c2ab6b30705d38c1a6" }],
-  // database_id is filled in by `wrangler d1 create airspace-evidence`. Until then this binding is
-  // local only: deploying with the id omitted can provision a remote database.
+  // Low manned passes per LAANC grid cell, written by the collector cron.
   "d1_databases": [
     {
       "binding": "EVIDENCE_DB",
       "database_name": "airspace-evidence",
+      "database_id": "07f9c205-55c0-4ded-937a-341d4f4d6b5d",
       "migrations_dir": "migrations"
     }
   ],
