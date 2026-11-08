@@ -46,6 +46,21 @@ describe('CellEvidence', () => {
     expect(screen.getByText('ADS-B only · heights approximate (pressure altitude) · evidence, not a ruling')).toBeInTheDocument()
   })
 
+  it('does not show a height for readings near or below the ground', () => {
+    const NEAR_GROUND = 'lowest reading near or below ground level (pressure altitude, not corrected for local pressure)'
+    for (const lowestFt of [-203, 0, 49]) {
+      const { unmount } = render(
+        <CellEvidence point={inside} evidence={evidence(1_380, [{ ...cell, lowestAglM: feetToMetres(lowestFt) }])} />,
+      )
+      expect(screen.getByText(NEAR_GROUND)).toBeInTheDocument()
+      expect(screen.queryByText(/lowest about/)).not.toBeInTheDocument()
+      unmount()
+    }
+
+    render(<CellEvidence point={inside} evidence={evidence(1_380, [{ ...cell, lowestAglM: feetToMetres(50) }])} />)
+    expect(screen.getByText('lowest about 50 ft above ground')).toBeInTheDocument()
+  })
+
   it('says there were no low passes only when coverage is at least 80%', () => {
     const { rerender } = render(<CellEvidence point={inside} evidence={evidence(1_152)} />)
     expect(screen.getByText('No low passes recorded here in the last 24 h')).toBeInTheDocument()

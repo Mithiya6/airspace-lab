@@ -15,6 +15,8 @@ const MIN_COVERAGE = 0.8
 const count = new Intl.NumberFormat('en-US')
 const feet = new Intl.NumberFormat('en-US', { maximumFractionDigits: 0 })
 const BUFFER_FT = Math.round(metresToFeet(PASS_BUFFER_M))
+/** Uncorrected pressure altitude can read a few hundred feet low, so lower readings are not shown as a height. */
+const NEAR_GROUND_FT = 50
 
 type CellEvidenceProps = Readonly<{
   point: LngLat
@@ -40,6 +42,14 @@ function passesText(passes: number, aircraft: number, ceilingFt: string): string
   const passesLabel = tally(passes, 'low pass', 'low passes')
   const aircraftLabel = tally(aircraft, 'manned aircraft', 'manned aircraft')
   return `${passesLabel} by ${aircraftLabel} no higher than ${BUFFER_FT} ft above the ${ceilingFt} ft drone ceiling`
+}
+
+function lowestText(lowestAglM: number): string {
+  const lowestFt = metresToFeet(lowestAglM)
+  if (lowestFt < NEAR_GROUND_FT) {
+    return 'lowest reading near or below ground level (pressure altitude, not corrected for local pressure)'
+  }
+  return `lowest about ${feet.format(lowestFt)} ft above ground`
 }
 
 function observedLine(evidence: CeilingEvidence): string {
@@ -79,7 +89,7 @@ function CellEvidenceBody({ point, evidence }: CellEvidenceProps) {
       {cell ? (
         <>
           <p className="m-0">{passesText(cell.passes, cell.aircraft, feet.format(metresToFeet(cell.ceilingAglM)))}</p>
-          <p className="m-0">lowest about {feet.format(metresToFeet(cell.lowestAglM))} ft above ground</p>
+          <p className="m-0">{lowestText(cell.lowestAglM)}</p>
         </>
       ) : (
         <p className="m-0">{quiet}</p>
