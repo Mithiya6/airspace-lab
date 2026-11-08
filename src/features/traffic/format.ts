@@ -8,9 +8,14 @@ export function aircraftLabel(a: Aircraft): string {
   return a.callsign ?? a.registration ?? a.icao24
 }
 
+/** Uncorrected pressure altitude can read a few hundred feet low, so lower readings are not shown as a number. */
+const NEAR_SEA_LEVEL_FT = 50
+
 export function formatAltitude(a: Aircraft): string | null {
   if (a.onGround) return 'On ground'
-  return a.altitudeM === null ? null : `${whole.format(metresToFeet(a.altitudeM))} ft`
+  if (a.altitudeM === null) return null
+  const ft = metresToFeet(a.altitudeM)
+  return ft < NEAR_SEA_LEVEL_FT ? '~sea level' : `${whole.format(ft)} ft`
 }
 
 export function formatGroundSpeed(a: Aircraft): string | null {
@@ -24,7 +29,7 @@ export function formatTrack(a: Aircraft): string | null {
 // ATC data-block style: callsign, altitude in hundreds of feet, speed. "UPS948 007 141kt".
 export function formatDataTag(a: Aircraft): string {
   if (a.onGround) return `${aircraftLabel(a)} GND`
-  const alt = a.altitudeM === null ? '---' : String(Math.round(metresToFeet(a.altitudeM) / 100)).padStart(3, '0')
+  const alt = a.altitudeM === null ? '---' : String(Math.max(0, Math.round(metresToFeet(a.altitudeM) / 100))).padStart(3, '0')
   const speed = a.groundSpeedMps === null ? '' : ` ${Math.round(mpsToKnots(a.groundSpeedMps))}kt`
   return `${aircraftLabel(a)} ${alt}${speed}`
 }

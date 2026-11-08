@@ -2,7 +2,7 @@ import type { Aircraft } from '@common/aircraft.ts'
 import { feetToMetres } from '@common/units.ts'
 import { describe, expect, it } from 'vitest'
 import { altitudeBand } from './altitude.ts'
-import { formatDataTag } from './format.ts'
+import { formatAltitude, formatDataTag } from './format.ts'
 
 const base: Aircraft = {
   icao24: 'a36659',
@@ -43,5 +43,25 @@ describe('formatDataTag', () => {
   it('marks aircraft on the ground and unknown values', () => {
     expect(formatDataTag({ ...base, onGround: true, altitudeM: null })).toBe('UPS948 GND')
     expect(formatDataTag({ ...base, altitudeM: null, groundSpeedMps: null })).toBe('UPS948 ---')
+  })
+
+  it('never writes a negative altitude', () => {
+    expect(formatDataTag(at(-300))).toBe('UPS948 000 141kt')
+  })
+})
+
+describe('formatAltitude', () => {
+  it('writes feet from 50 ft up', () => {
+    expect(formatAltitude(at(50))).toBe('50 ft')
+    expect(formatAltitude(at(1250))).toBe('1,250 ft')
+  })
+
+  it('shows readings near or below sea level as ~sea level, never a negative number', () => {
+    for (const feet of [-300, 0, 49]) expect(formatAltitude(at(feet))).toBe('~sea level')
+  })
+
+  it('keeps on-ground and unknown altitude as they were', () => {
+    expect(formatAltitude({ ...base, onGround: true })).toBe('On ground')
+    expect(formatAltitude({ ...base, altitudeM: null })).toBeNull()
   })
 })
