@@ -9,10 +9,6 @@ import {
 } from '@common/ceilingEvidence.ts'
 import { DuplicateRunError, type CellSeed, type EvidenceStore } from './types.ts'
 
-// Bound values arrive as reals, so the bucket id is cast back to a whole number.
-// Bind order follows the ? marks: pass bucket, window start, window end, pass buffer.
-// Same rules as memoryStore: height is pressure altitude minus ground, a low pass is at or below
-// the ceiling plus the buffer, and one aircraft counts once per bucket.
 const AGGREGATE_SQL = `
 SELECT
   c.west AS west,

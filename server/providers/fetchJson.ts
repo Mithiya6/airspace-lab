@@ -4,11 +4,9 @@ export type FetchJsonOptions = {
   fetch: typeof fetch
   timeoutMs: number
   maxBytes: number
-  /** Names the source in error messages, e.g. "adsb.lol". */
   source: string
 }
 
-/** The body as text, with the same timeout, size limit and errors as `fetchJson`. For non-JSON sources. */
 export async function fetchText(
   url: string,
   { fetch, timeoutMs, maxBytes, source }: FetchJsonOptions,

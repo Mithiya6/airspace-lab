@@ -7,12 +7,10 @@ import type { RestrictionSnapshot } from '@common/restrictions.ts'
 import type { UasGrid } from '@common/uas.ts'
 import { http, HttpResponse } from 'msw'
 
-/** Default happy-path handlers. Override per test with server.use(...). */
 export const handlers = [
   http.get('*/api/health', () =>
     HttpResponse.json<HealthResponse>({ status: 'ok', time: '2026-01-01T00:00:00.000Z' }),
   ),
-  // Stamped at request time, so the default traffic is always fresh; tests of stale data override it.
   http.get('*/api/traffic', () =>
     HttpResponse.json<TrafficSnapshot>({
       time: new Date().toISOString(),
@@ -58,7 +56,6 @@ export const handlers = [
       ],
     }),
   ),
-  // One 100 ft cell over Hayward's Class D (the airspace handler above), effective 29 Oct 2026.
   http.get('*/api/uas-grid', () =>
     HttpResponse.json<UasGrid>({
       source: 'fixture',
@@ -66,7 +63,6 @@ export const handlers = [
       cells: [{ southWest: [-122.075, 37.658], ceilingAglM: 30.48 }],
     }),
   ),
-  // Oracle Park's stadium circle, as the FAA provider shapes it.
   http.get('*/api/restrictions', () =>
     HttpResponse.json<RestrictionSnapshot>({
       source: 'fixture',
@@ -83,9 +79,7 @@ export const handlers = [
       ],
     }),
   ),
-  // The Bay Area's usual state: the feed answers, with nothing in the region.
   http.get('*/api/tfrs', () => HttpResponse.json<RestrictionSnapshot>({ source: 'fixture', restrictions: [] })),
-  // A full day of collection and no low passes, so the legend has a coverage line before a test overrides it.
   http.get('*/api/ceiling-evidence', () => {
     const windowEnd = 1_700_000_000_000
     return HttpResponse.json<CeilingEvidence>({
@@ -97,7 +91,6 @@ export const handlers = [
       cells: [],
     })
   }),
-  // Flat ground at 50 ft wherever asked.
   http.get('*/api/elevation', ({ request }) => {
     const url = new URL(request.url)
     return HttpResponse.json<GroundElevation>({

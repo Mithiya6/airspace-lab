@@ -2,7 +2,6 @@ import { createBrowserRouter } from 'react-router'
 import { RootLayout } from './RootLayout.tsx'
 import { RouteError } from './RouteError.tsx'
 
-// Each page is its own chunk, loaded by the router before rendering.
 export const router = createBrowserRouter([
   {
     element: <RootLayout />,

@@ -91,7 +91,6 @@ export default function DashboardMapCanvas() {
   )
   const hereLayers = useMemo(() => createHereMarker(checking ? zonePoint : null), [checking, zonePoint])
 
-  // Bottom to top: grid, ceiling evidence, airspace, restrictions, the check marker, traffic.
   const layers = useMemo(
     () => [...uasGridLayers, ...evidenceLayers, ...airspaceLayers, ...restrictionLayers, ...hereLayers, ...aircraftLayers],
     [uasGridLayers, evidenceLayers, airspaceLayers, restrictionLayers, hereLayers, aircraftLayers],

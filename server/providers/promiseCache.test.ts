@@ -12,7 +12,6 @@ describe('createPromiseCache', () => {
     await cached('b', () => load('b'))
     await cached('a', () => load('a'))
 
-    // 'b' was still cached; 'a' had been pushed out by 'c' and loads again.
     expect(load.mock.calls.map(([key]) => key)).toEqual(['a', 'b', 'c', 'a'])
   })
 

@@ -5,11 +5,6 @@ type MapErrorBoundaryProps = Readonly<{ children: ReactNode }>
 
 type MapErrorBoundaryState = { hasError: boolean }
 
-/**
- * Keeps a map failure (no WebGL, style or tiles unreachable, chunk failed to load)
- * inside the map area, so the rest of the dashboard keeps working.
- * React still requires a class for this — there is no hook equivalent.
- */
 export class MapErrorBoundary extends Component<MapErrorBoundaryProps, MapErrorBoundaryState> {
   override state: MapErrorBoundaryState = { hasError: false }
 
@@ -24,7 +19,6 @@ export class MapErrorBoundary extends Component<MapErrorBoundaryProps, MapErrorB
   override render(): ReactNode {
     if (!this.state.hasError) return this.props.children
 
-    // Reload rather than "try again": React.lazy caches a failed chunk import, so re-rendering can't recover.
     return (
       <div role="alert" className="flex h-full flex-col items-center justify-center gap-3 bg-surface p-6 text-center">
         <p className="font-semibold">The map couldn’t load.</p>

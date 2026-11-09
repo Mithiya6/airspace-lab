@@ -9,13 +9,11 @@ import type { LngLat } from '@common/geo.ts'
 import { metresToFeet } from '@common/units.ts'
 import type { LoadState } from '../../shared/loadState.ts'
 
-/** Below this share of the window, "no passes" would be the gap in the data, so it is not said. */
 const MIN_COVERAGE = 0.8
 
 const count = new Intl.NumberFormat('en-US')
 const feet = new Intl.NumberFormat('en-US', { maximumFractionDigits: 0 })
 const BUFFER_FT = Math.round(metresToFeet(PASS_BUFFER_M))
-/** Uncorrected pressure altitude can read a few hundred feet low, so lower readings are not shown as a height. */
 const NEAR_GROUND_FT = 50
 
 type CellEvidenceProps = Readonly<{
@@ -37,7 +35,6 @@ function tally(n: number, singular: string, plural: string): string {
   return n === 1 ? `1 ${singular}` : `${count.format(n)} ${plural}`
 }
 
-/** One aircraft can make several passes: once per 10-minute bucket. */
 function passesText(passes: number, aircraft: number, ceilingFt: string): string {
   const passesLabel = tally(passes, 'low pass', 'low passes')
   const aircraftLabel = tally(aircraft, 'manned aircraft', 'manned aircraft')

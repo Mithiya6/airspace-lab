@@ -3,7 +3,6 @@ import { feetToMetres, nauticalMilesToMetres } from '@common/units.ts'
 import { z } from 'zod'
 import { PolygonGeometry, polygonsOf } from '../arcgis.ts'
 
-// FDC NOTAM 4/3621: within 3 NM of the stadium, up to and including 3,000 ft above the ground.
 const STADIUM_RADIUS_M = nauticalMilesToMetres(3)
 const STADIUM_CEILING_AGL_M = feetToMetres(3000)
 const MAX_SCHEDULE_TEXT = 300
@@ -16,7 +15,6 @@ function toNumber(value: string | number | null | undefined): number | null {
   return Number.isFinite(n) ? n : null
 }
 
-// MSL heights are in feet; flight levels are hundreds of feet on standard pressure (FL190 = 19,000 ft).
 function toHeight(value: string | number | null | undefined, unit: string | null | undefined, code: string | null | undefined): Height | null {
   const n = toNumber(value)
   if (n === null) return null
@@ -25,8 +23,6 @@ function toHeight(value: string | number | null | undefined, unit: string | null
   return null
 }
 
-// The FAA marks continued lines with "%". Only a plain "continuous" is continuous: anything with days,
-// seasons or "by NOTAM" stays part-time, word for word.
 function toSchedule(timesOfUse: string | null | undefined): Restriction['schedule'] {
   const text = timesOfUse?.replaceAll('%', ' ').replace(/\s+/g, ' ').trim() ?? ''
   if (/^(continuous|cont)$/i.test(text)) return { type: 'continuous' }
@@ -34,7 +30,6 @@ function toSchedule(timesOfUse: string | null | undefined): Restriction['schedul
   return { type: 'part-time', text: text.length > MAX_SCHEDULE_TEXT ? `${text.slice(0, MAX_SCHEDULE_TEXT - 1)}…` : text }
 }
 
-/** One id per polygon, so a multi-part area keeps a stable id for each part. */
 function partId(id: string, index: number, count: number): string {
   return count === 1 ? id : `${id}-${index}`
 }
@@ -44,7 +39,6 @@ function valid(candidate: unknown): Restriction[] {
   return parsed.success ? [parsed.data] : []
 }
 
-// Field names from the FAA "Stadiums" layer: a point per venue, no limits (those come from the NOTAM).
 export const RawStadium = z.object({
   geometry: z.object({ type: z.literal('Point'), coordinates: z.tuple([z.number(), z.number()]) }),
   properties: z.object({
@@ -67,7 +61,6 @@ export function toStadium({ geometry, properties: p }: z.infer<typeof RawStadium
   })
 }
 
-// Field names from "Part_Time_National_Security_UAS_Flight_Restrictions". Limits are text, e.g. "400' AGL".
 export const RawSecurityArea = z.object({
   geometry: PolygonGeometry,
   properties: z.object({
@@ -78,7 +71,6 @@ export const RawSecurityArea = z.object({
   }),
 })
 
-// The only format the layer uses; anything else is skipped rather than guessed.
 function parseAglFeet(text: string | null | undefined): number | null {
   const match = /^(\d{1,5})' ?AGL$/.exec(text?.trim() ?? '')
   return match ? Number(match[1]) : null
@@ -94,9 +86,7 @@ export function toSecurityArea({ geometry, properties: p }: z.infer<typeof RawSe
       kind: 'security',
       name: p.Facility?.trim(),
       floor: { reference: 'SFC' },
-      // "Up to 400 ft AGL": the layer does not say "but not including", so the limit itself is inside.
       ceiling: { reference: 'AGL', altitudeM: feetToMetres(ceilingFt), inclusive: true },
-      // The layer is part-time by definition; activation is announced, not published here.
       schedule: { type: 'part-time', text: null },
       geometry: { type: 'polygon', polygon },
     }),
@@ -106,7 +96,6 @@ export function toSecurityArea({ geometry, properties: p }: z.infer<typeof RawSe
 const VALUE = z.union([z.string().max(16), z.number()]).nullish()
 const CODE = z.string().max(16).nullish()
 
-// Field names from the FAA "Special_Use_Airspace" layer. Values arrive as text ("3000", "190").
 export const RawSpecialUseAirspace = z.object({
   geometry: PolygonGeometry,
   properties: z.object({
@@ -146,7 +135,6 @@ export function toSpecialUseAirspace({ geometry, properties: p }: z.infer<typeof
   )
 }
 
-/** Normalises each item with its layer's mapper; items that don't fit are dropped, not fatal. */
 export function toRestrictionList<T>(
   items: readonly unknown[],
   schema: z.ZodType<T>,

@@ -68,8 +68,6 @@ VIEWPORTS.forEach(({ name, width, height }) => {
     it('search results', () => {
       searchAircraft().should('be.visible')
       cy.injectAxe()
-      // React Aria portals the popup to <body>, outside any landmark, which trips the best-practice `region`
-      // rule. Focus stays in the combobox, which points at the popup, so only that one rule is relaxed.
       cy.checkA11y(
         undefined,
         { runOnly: { type: 'tag', values: RULES }, rules: { region: { enabled: false } } },
@@ -99,7 +97,6 @@ VIEWPORTS.forEach(({ name, width, height }) => {
 
     it('drone check with manned traffic nearby', () => {
       openPanel('Airspace')
-      // Next to the fixture's low UPS948 near Oakland.
       checkPoint('37.7050', '-122.2100')
       cy.get('#dashboard-end-panel').should('contain.text', 'UPS948')
       scan()
@@ -107,7 +104,6 @@ VIEWPORTS.forEach(({ name, width, height }) => {
 
     it('drone check with ceiling evidence', () => {
       openPanel('Airspace')
-      // Inside the seeded San Carlos cell (server/evidence/fixtureEvidence.ts).
       checkPoint('37.51250615', '-122.25418226')
       cy.get('#dashboard-end-panel').should('contain.text', 'low passes by')
       scan()

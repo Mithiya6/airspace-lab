@@ -10,7 +10,6 @@ type PointFormProps = Readonly<{
 const inputClass =
   'h-9 w-full min-w-0 rounded-control border border-control bg-canvas px-2.5 text-fg placeholder:text-fg-faint focus-visible:outline-2 focus-visible:outline-focus'
 
-/** Keyboard path for a drone check: type a point inside the region's bounds. */
 export function PointForm({ onCheck }: PointFormProps) {
   const [lat, setLat] = useState('')
   const [lng, setLng] = useState('')

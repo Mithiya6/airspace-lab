@@ -6,7 +6,6 @@ import { renderWithQuery } from '../../test/render.tsx'
 import DashboardPage from './DashboardPage.tsx'
 import { useDroneCheckMode } from './droneCheckModeStore.ts'
 
-// MapLibre needs WebGL, which jsdom doesn't have; these tests are about the panels around the map.
 vi.mock('./DashboardMap.tsx', () => ({ DashboardMap: () => null }))
 
 describe('DashboardPage panels', () => {
@@ -14,7 +13,6 @@ describe('DashboardPage panels', () => {
     renderWithQuery(<DashboardPage />)
 
     expect(screen.queryByRole('complementary')).not.toBeInTheDocument()
-    // Search is lazy-loaded; the first import is slow in the test runner.
     expect(await screen.findByRole('combobox', { name: 'Search aircraft' }, { timeout: 5000 })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Layers' })).toHaveAttribute('aria-expanded', 'false')
   })

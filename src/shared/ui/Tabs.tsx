@@ -10,7 +10,6 @@ import {
 } from 'react-aria-components'
 import { cn } from './cn.ts'
 
-// className is narrowed to a string so cn() can merge it.
 type WithClassName<P> = Omit<P, 'className'> & { className?: string }
 
 export function Tabs({ className, ...props }: WithClassName<AriaTabsProps>) {

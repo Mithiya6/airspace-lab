@@ -12,7 +12,6 @@ type AircraftLayerOptions = {
   selectedId: string | null
   onSelect: (icao24: string) => void
   onHover: (hover: AircraftHover | null) => void
-  /** False lets clicks go through to the map, e.g. while placing a drone check. */
   pickable?: boolean
 }
 
@@ -20,8 +19,6 @@ const ICON_SIZE = 64
 const PLANE_PATH =
   'M32 3C34.2 3 35 7 35 12V24L58 36V40L35 34V48L44 54V57L33.5 55L32 59L30.5 55L20 57V54L29 48V34L6 40V36L29 24V12C29 7 29.8 3 32 3Z'
 const METRES_PER_DEGREE = 111_320
-// The tail shows where the aircraft was heading from, not a recorded path. Two minutes keeps it visible
-// at region zoom; 45 s was about 6 px, hidden under the icon.
 const TAIL_SECONDS = 120
 
 function planeIcon(id: string, fill: string) {
@@ -33,7 +30,6 @@ function planeIcon(id: string, fill: string) {
   return { id, url: `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`, width: ICON_SIZE, height: ICON_SIZE, mask: false }
 }
 
-// Icons have their outline and shadow baked in, so each altitude band gets its own pre-coloured icon.
 const BAND_ICON = byBand((band) => planeIcon(`plane-${band}`, BAND_HEX[band]))
 const BAND_RGB = byBand((band) => hexToRgb(BAND_HEX[band]))
 const BAND_TAIL = byBand((band) => hexToRgba(BAND_HEX[band], 110))
@@ -50,7 +46,6 @@ export function tailStart(a: Aircraft): LngLat | null {
   return [lng - dLng, lat - dLat]
 }
 
-// Aircraft without a known track are drawn as dots so the map never invents a heading.
 export function createAircraftLayers(
   aircraft: readonly Aircraft[],
   { selectedId, onSelect, onHover, pickable = true }: AircraftLayerOptions,
@@ -95,7 +90,6 @@ export function createAircraftLayers(
       getIcon: (a) => (isSelected ? SELECTED_ICON : BAND_ICON[altitudeBand(a)]),
       getSize: (a) => (altitudeBand(a) === 'low' && !isSelected ? size + 4 : size),
       sizeUnits: 'pixels',
-      // deck.gl rotates counter-clockwise; compass tracks run clockwise from north.
       getAngle: (a) => -(a.trackDeg ?? 0),
       onClick: handleClick,
       onHover: handleHover,

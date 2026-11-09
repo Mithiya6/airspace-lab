@@ -6,7 +6,6 @@ import { SEARCH_INPUT_CLASS, SEARCH_PLACEHOLDER, SearchIcon } from './searchFiel
 import { useAircraftSelection } from './selectionStore.ts'
 import { useTraffic } from './useTraffic.ts'
 
-// Enough to find one aircraft; the search must stay usable when the map covers the whole world.
 const MAX_RESULTS = 6
 
 function identityRank(a: Aircraft): number {
@@ -52,7 +51,6 @@ export function AircraftSearch() {
         setQuery('')
       }}
       menuTrigger="input"
-      // An empty menu is only useful to say "no match"; with an empty field it would just hang open.
       allowsEmptyCollection={q.length > 0}
       className="min-w-0 flex-1"
     >

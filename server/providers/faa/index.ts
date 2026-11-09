@@ -20,7 +20,6 @@ const OUT_FIELDS = [
   'LOWER_CODE',
   'WKHR_CODE',
 ]
-// About 30 m: invisible at map scale, and it shrinks the Bay Area from 2.1 MB to about 31 KB.
 const SIMPLIFY_DEGREES = 0.0003
 const MAX_RESPONSE_BYTES = 5_000_000
 const MAX_ZONES = 500
@@ -49,7 +48,6 @@ export function airspaceQueryUrl([[west, south], [east, north]]: Bounds): string
   return `${QUERY_URL}?${params}`
 }
 
-// The FAA publishes new airspace every eight weeks, so a day-long cache costs nothing in freshness.
 export function createFaaAirspaceProvider({
   fetch = globalThis.fetch,
   timeoutMs = 15_000,

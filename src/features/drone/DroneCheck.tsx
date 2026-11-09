@@ -14,7 +14,6 @@ import { NearbyTraffic } from './NearbyTraffic.tsx'
 import { useGroundElevation } from './useGroundElevation.ts'
 import { useUasGrid } from './useUasGrid.ts'
 
-// The facility maps publish ceilings in 50 ft steps up to Part 107's 400 ft, so the control moves the same way.
 const MAX_HEIGHT_FT = 400
 const STEP_FT = 50
 const DEFAULT_HEIGHT_FT = 100
@@ -33,7 +32,6 @@ type DroneCheckProps = Readonly<{
 export function DroneCheck({ point, zones, tfrs, charted, traffic, evidence }: DroneCheckProps) {
   const [heightFt, setHeightFt] = useState(DEFAULT_HEIGHT_FT)
   const heightId = useId()
-  // The map's camera is free but its data stops at the region, so an empty answer out there would mean nothing.
   const inRegion = isInBounds(point, activeRegion.dataBounds)
   const grid = loadState(useUasGrid({ enabled: inRegion }), ({ cells }) => cells)
   const ground = loadState(useGroundElevation(point, { enabled: inRegion }), ({ groundMslM }) => groundMslM)

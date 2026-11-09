@@ -17,7 +17,6 @@ export function getRestrictions(region: RegionId, signal: AbortSignal): Promise<
   return apiFetch(`/api/restrictions?${query}`, RestrictionSnapshot, { signal })
 }
 
-/** TFRs. A failure here means "TFRs unavailable", never "no TFRs". */
 export function getTfrs(region: RegionId, signal: AbortSignal): Promise<RestrictionSnapshot> {
   const query = new URLSearchParams({ region })
   return apiFetch(`/api/tfrs?${query}`, RestrictionSnapshot, { signal })

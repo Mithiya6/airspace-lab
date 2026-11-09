@@ -10,7 +10,6 @@ export type EvidenceSquare = {
   passes: number
 }
 
-/** Same 30″ square as the LAANC grid, rebuilt from the stored south-west corner. */
 function square([west, south]: LngLat): LngLat[] {
   const east = west + UAS_CELL_DEG
   const north = south + UAS_CELL_DEG
@@ -28,7 +27,6 @@ function fillColor(cell: EvidenceSquare): [number, number, number, number] {
   return hexToRgba(EVIDENCE_HEX, step ? Math.round(step.fillAlpha * 255) : 0)
 }
 
-/** Tinted squares for cells that had at least one low pass. Not pickable, so clicks reach the airspace above. */
 export function createEvidenceLayers(cells: readonly EvidenceSquare[]): Layer[] {
   return [
     new SolidPolygonLayer<EvidenceSquare>({

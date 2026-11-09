@@ -5,7 +5,6 @@ import { z } from 'zod'
 
 const MAX_POSITION_AGE_S = 60
 
-// Raw adsb.lol units: alt_baro in feet (or "ground"), gs in knots, baro_rate/geom_rate in ft/min.
 export const RawAircraft = z.object({
   hex: z.string().max(16),
   flight: z.string().max(16).nullish(),
@@ -24,7 +23,6 @@ export const RawAircraft = z.object({
 
 export type RawAircraft = z.infer<typeof RawAircraft>
 
-// Items stay unknown so one bad aircraft can't reject the whole response.
 export const RawResponse = z.object({
   now: z.number(),
   ac: z.array(z.unknown()).max(20_000),

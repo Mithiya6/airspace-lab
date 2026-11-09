@@ -6,16 +6,12 @@ import { UpstreamError } from '../errors.ts'
 import { fetchJson } from '../fetchJson.ts'
 import { createPromiseCache } from '../promiseCache.ts'
 
-// Open-Meteo Elevation API: Copernicus DEM GLO-90 (90 m), CC BY 4.0, free for non-commercial use under
-// 10,000 calls a day. Measured at about 1 s per point; USGS EPQS was 9-20 s and failed a third of clicks.
 const QUERY_URL = 'https://api.open-meteo.com/v1/elevation'
 const TIMEOUT_MS = 8000
 const MAX_RESPONSE_BYTES = 10_000
-// Terrain doesn't change; the limit is memory, since clients choose the points.
 const WEEK_MS = 7 * 24 * 60 * 60 * 1000
 const MAX_ENTRIES = 5000
 
-// Metres, one value per requested coordinate. Errors arrive as HTTP 400 { error, reason }, which fetchJson rejects.
 const RawResponse = z.object({ elevation: z.array(z.number()).min(1) })
 
 type OpenMeteoOptions = {
@@ -45,7 +41,6 @@ export function createOpenMeteoElevationProvider({
     return GroundElevation.parse({
       source: 'open-meteo',
       position,
-      // The few spots below sea level read as sea level: the check is about the surface a drone starts from.
       groundMslM: Math.max(0, metres),
     })
   }

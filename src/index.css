@@ -1,27 +1,20 @@
 @import 'tailwindcss';
 
-/* Night Ops design tokens — see docs/design/night-ops-tokens.md.
-   Named by role, never by colour, so a light theme only overrides values. */
 @theme {
-  /* Remove Tailwind's default palette: only these tokens exist. */
   --color-*: initial;
 
-  /* Surfaces: true neutral darks, so the map's colours carry the meaning. */
   --color-canvas: #0c0c0f;
   --color-surface: #121214;
   --color-raised: #1b1b1f;
   --color-header: #121214;
 
-  /* Text: two greys that read apart. Both pass 4.5:1 on the panel surface. */
   --color-fg: #f4f4f5;
   --color-fg-muted: #a3a4aa;
   --color-fg-faint: #8a8c92;
 
-  /* Lines and controls */
   --color-line: #26262b;
   --color-control: #6b6b73;
 
-  /* Accent and states */
   --color-accent: #38bdf8;
   --color-accent-hover: #7dd3fc;
   --color-on-accent: #04121f;
@@ -34,11 +27,8 @@
   --color-warn-fg: #d9a441;
   --color-warn-line: #4a3c1a;
 
-  /* Typography: one grotesk for words and figures (tabular digits); the mono is only for IDs
-     (callsigns, ICAO codes) and the map's data tag. */
   --font-sans: 'Public Sans', system-ui, sans-serif;
   --font-mono: 'JetBrains Mono', ui-monospace, monospace;
-  /* App type, not display type: a 13px body, 12px meta, 18px figures. */
   --text-xs: 0.75rem;
   --text-xs--line-height: 1rem;
   --text-sm: 0.8125rem;
@@ -46,23 +36,18 @@
   --text-figure: 1.125rem;
   --text-figure--line-height: 1.5rem;
 
-  /* Shape: tight radii, stepping down from panel to control. */
   --radius-control: 6px;
   --radius-panel: 8px;
 
-  /* Only for things that really float over the map. */
   --shadow-float: 0 16px 40px rgb(0 0 0 / 0.45);
 }
 
-/* Layout sizes: plain variables, used as w-(--panel-start-w) etc. */
 :root {
   color-scheme: dark;
   --panel-start-w: 20rem;
   --panel-end-w: 20rem;
 }
 
-/* MapLibre's own controls ship white; these give them the panels' surface so nothing on the screen is
-   brighter than the data. The extra .maplibregl-map class outranks the library's stylesheet. */
 .maplibregl-map .maplibregl-ctrl-group,
 .maplibregl-map .maplibregl-ctrl.maplibregl-ctrl-attrib {
   border: 1px solid var(--color-line);
@@ -81,12 +66,10 @@
 .maplibregl-map .maplibregl-ctrl-group button:not(:disabled):hover {
   background-color: var(--color-raised);
 }
-/* The icons are dark SVGs; inverting them turns them light without redrawing them. */
 .maplibregl-map .maplibregl-ctrl-icon {
   filter: invert(1);
 }
 .maplibregl-map .maplibregl-ctrl.maplibregl-ctrl-attrib {
-  /* The left margin matters on phones, where the credits wrap across the whole width. */
   margin: 0 12px 12px 16px;
   border-radius: var(--radius-control);
   padding: 2px 8px;

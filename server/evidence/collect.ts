@@ -5,16 +5,10 @@ import { DuplicateRunError, type EvidenceStore } from './types.ts'
 
 const MAX_ERROR_CHARS = 500
 
-/** How long a parsed cell index is reused. One hour. */
 export const CELL_INDEX_TTL_MS = 60 * 60 * 1000
 
-/**
- * One parsed copy per worker isolate. Reloaded an hour after it was loaded, and whenever it is empty.
- * A missing or invalid KV value is not stored.
- */
 let cellIndexCache: { index: CellIndex; loadedAt: number } | undefined
 
-/** Drops the cached index so one test cannot feed the next. */
 export function clearCellIndexCache(): void {
   cellIndexCache = undefined
 }
@@ -22,18 +16,11 @@ export function clearCellIndexCache(): void {
 export type CollectInput = {
   store: EvidenceStore
   bounds: Bounds
-  /** The cron's scheduledTime, used as runAt and as each sighting's observedAt. */
   runAt: number
   getSnapshot: () => Promise<TrafficSnapshot>
-  /** The raw `evidence:cells:v1` value, or null when the key is absent. */
   readCellIndex: () => Promise<string | null>
 }
 
-/**
- * One collection minute. The cell index is read first, so a missing index does not fetch traffic.
- * A failure is stored as ok = 0. A retry of a minute already stored hits the run_at primary key
- * and is left as it was.
- */
 export async function collectEvidence(input: CollectInput): Promise<void> {
   try {
     const cellIndex = await loadCellIndex(input.readCellIndex)

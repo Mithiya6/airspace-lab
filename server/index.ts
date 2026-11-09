@@ -14,7 +14,6 @@ import {
 
 const env = parseServerEnv(process.env)
 const evidenceStore = memoryStore()
-// Offline demo only. Live dev starts empty and fills from the worker's D1 after a deploy.
 if (env.AIRSPACE_PROVIDER === 'fixture') await seedFixtureEvidence(evidenceStore)
 
 const app = createApp({

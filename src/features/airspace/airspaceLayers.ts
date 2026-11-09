@@ -58,7 +58,6 @@ export function createAirspaceLayers(
       dashJustified: true,
       extensions: [new PathStyleExtension({ dash: true })],
     }),
-    // Solid and thicker in the selection colour: the selected zone stands out by width as well as colour.
     new PathLayer<Outline>({
       id: 'airspace-selected-outline',
       data: outlinesOf(selected),

@@ -13,8 +13,6 @@ const ELEVATION_URL = 'https://api.open-meteo.com/v1/elevation'
 const ELEVATION_BATCH = 100
 const ELEVATION_TIMEOUT_MS = 30_000
 const ELEVATION_MAX_BYTES = 100_000
-// Open-Meteo counts every coordinate. Six back-to-back batches (600 points) got HTTP 429,
-// so five batches a minute stays under that burst.
 const ELEVATION_PAUSE_MS = 12_000
 const MAX_GROUND_MSL_M = 9000
 
@@ -28,7 +26,6 @@ export type SeedCell = {
   groundMslM: number
 }
 
-/** Centre of the stored square. The corner is its south-west, same as the map layer. */
 export function cellCentre([west, south]: LngLat): LngLat {
   return [west + UAS_CELL_DEG / 2, south + UAS_CELL_DEG / 2]
 }
@@ -40,7 +37,6 @@ export function batchesOf<T>(items: readonly T[], size: number): T[][] {
   return batches
 }
 
-/** Open-Meteo takes up to 100 points as parallel comma-separated lists, in the same order. */
 export function elevationBatchUrl(centres: readonly LngLat[]): string {
   if (centres.length < 1 || centres.length > ELEVATION_BATCH) {
     throw new Error(`Open-Meteo elevation takes 1 to ${ELEVATION_BATCH} points`)
@@ -61,10 +57,6 @@ export function elevationsFromResponse(body: unknown, expected: number): number[
   return parsed.data.elevation
 }
 
-/**
- * Below sea level counts as 0, matching the live elevation provider: a drone over the bay starts from
- * about sea level.
- */
 export function groundFromElevation(metres: number): number {
   if (!Number.isFinite(metres) || metres > MAX_GROUND_MSL_M) throw new Error('elevation is out of range')
   return Math.max(0, metres)
@@ -91,7 +83,6 @@ export function toSeedSql(cells: readonly SeedCell[]): string {
   return lines.length === 0 ? '' : `${lines.join('\n')}\n`
 }
 
-/** One KV value: cell key to [ceiling metres AGL, ground metres MSL]. Compact, no expiry. */
 export function toCellIndex(cells: readonly SeedCell[]): string {
   assertUniqueKeys(cells)
   const index: Record<string, [number, number]> = {}
@@ -136,7 +127,6 @@ function delay(ms: number): Promise<void> {
   })
 }
 
-/** A burst of 100-point calls is answered 429. Wait, then try the same batch again. */
 async function elevationBatch(centres: readonly LngLat[]): Promise<unknown> {
   for (let attempt = 1; ; attempt++) {
     try {

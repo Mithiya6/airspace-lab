@@ -21,7 +21,6 @@ export function RestrictionsLegend() {
           </li>
         ))}
       </ul>
-      {/* The data says when these may apply, never whether they apply now. */}
       <p className="m-0 text-xs text-fg-faint">Part-time or event-based: shown whether active or not.</p>
     </figure>
   )

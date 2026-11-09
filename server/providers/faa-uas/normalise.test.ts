@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { effectiveDate, toCellList, toIsoDate } from './normalise.ts'
 
-// A real San Carlos cell: its centre, as the FAA layer reports it.
 const raw = (attributes: Record<string, unknown> = {}) => ({
   attributes: { CEILING: 50, UNIT: 'Feet', MAP_EFF: '10/29/2026', LATITUDE: 37.51250615, LONGITUDE: -122.25418226, ...attributes },
 })

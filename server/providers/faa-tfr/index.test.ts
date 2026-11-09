@@ -3,7 +3,6 @@ import { describe, expect, it, vi } from 'vitest'
 import { UpstreamError } from '../errors.ts'
 import { createFaaTfrProvider, TFR_LIST_URL, tfrDetailUrl } from './index.ts'
 
-// Wide enough to hold Beale AFB, so the real outlines below can be used.
 const NORTHERN_CALIFORNIA: Bounds = [
   [-123.5, 37],
   [-120.5, 40],
@@ -18,7 +17,6 @@ const square = ([lng, lat]: [number, number]) => [
   ],
 ]
 
-// The first vertex of each outline as the list sent it on 3 Nov 2026: Beale AFB (in) and Disneyland (out).
 const LIST = {
   type: 'FeatureCollection',
   features: [
@@ -27,7 +25,6 @@ const LIST = {
   ],
 }
 
-// 6/2547 cut to one area and three vertices.
 const BEALE_XML = `<XNOTAM-Update><Group><Add><Not>
   <dateEffective>2026-11-01T10:00:00</dateEffective><dateExpire>2027-03-14T09:59:00</dateExpire>
   <AffLocGroup><txtNameCity>Beale AFB</txtNameCity></AffLocGroup>

@@ -2,8 +2,6 @@ import { RestrictionSnapshot } from '@common/restrictions.ts'
 import { feetToMetres, nauticalMilesToMetres } from '@common/units.ts'
 import type { RestrictionProvider } from '../RestrictionProvider.ts'
 
-// Real features from the FAA Stadiums, Part-Time National Security and Special Use Airspace layers (public
-// use), fetched 3 Nov 2026: one of each kind, in the shape the FAA provider produces.
 const RESTRICTIONS = [
   {
     id: 'stadium-27ED65A8-DF97-42B0-ACA1-064E6AF30D36',
@@ -51,7 +49,6 @@ const RESTRICTIONS = [
   },
 ]
 
-// Ignores the requested bounds, like the other fixtures: the sample is Bay Area only.
 export const fixtureRestrictionProvider: RestrictionProvider = {
   async getRestrictions() {
     return RestrictionSnapshot.parse({ source: 'fixture', restrictions: RESTRICTIONS })

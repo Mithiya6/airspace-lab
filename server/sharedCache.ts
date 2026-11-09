@@ -1,19 +1,16 @@
 import type { MiddlewareHandler } from 'hono'
 import { z } from 'zod'
 
-/** Text storage shared by every server instance (Workers KV in production). */
 export type SharedCache = {
   get: (key: string) => Promise<string | null>
   put: (key: string, value: string, ttlSeconds: number) => Promise<void>
 }
 
-/** How long an answer is served without asking upstream, and how long after that it may stand in for a failure. */
 export type CachePolicy = { freshMs: number; staleMs: number }
 
 const Stored = z.object({ storedAt: z.number(), body: z.string(), cacheControl: z.string().nullable() })
 type Stored = z.infer<typeof Stored>
 
-// KV refuses expirations shorter than a minute.
 const MIN_TTL_SECONDS = 60
 
 function parseStored(text: string | null): Stored | null {
@@ -32,10 +29,6 @@ function toResponse(stored: Stored): Response {
   return new Response(stored.body, { status: 200, headers })
 }
 
-/**
- * Serves listed GET routes from a shared cache. A fresh copy skips upstream entirely; when upstream fails (502),
- * a copy younger than freshMs + staleMs is served instead. The cache never breaks a request: its errors are ignored.
- */
 export function sharedCacheMiddleware(
   cache: SharedCache,
   policies: Readonly<Record<string, CachePolicy>>,

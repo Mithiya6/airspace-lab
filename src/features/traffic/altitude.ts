@@ -4,7 +4,6 @@ import { MAP_HEX } from '../../map/palette.ts'
 
 export type AltitudeBand = 'ground' | 'low' | 'mid' | 'high' | 'cruise'
 
-/** Builds one value per band; TypeScript checks that no band is missing. */
 export function byBand<T>(make: (band: AltitudeBand) => T): Record<AltitudeBand, T> {
   return { ground: make('ground'), low: make('low'), mid: make('mid'), high: make('high'), cruise: make('cruise') }
 }

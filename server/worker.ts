@@ -39,7 +39,6 @@ async function scheduled(controller: ScheduledController): Promise<void> {
     bounds: REGIONS.sfbay.dataBounds,
     runAt: controller.scheduledTime,
     getSnapshot: () => trafficProvider.getSnapshot(REGIONS.sfbay.dataBounds),
-    // Called only when the parsed index is missing or older than an hour, and before the traffic fetch.
     readCellIndex: () => env.API_CACHE.get(CELL_INDEX_KEY),
   })
 }

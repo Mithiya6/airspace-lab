@@ -4,9 +4,7 @@ import { NEAR_CEILING_AGL_M, NEAR_RADIUS_M, trafficNear, type NearbyAircraft } f
 import { metresToFeet, metresToNauticalMiles } from '@common/units.ts'
 import type { LoadState } from '../../shared/loadState.ts'
 
-// Enough to tell a busy point from a quiet one; the map shows the rest.
 const MAX_ROWS = 5
-// About 200 ft/min: below this an aircraft reads as level.
 const LEVEL_MPS = 1
 const COMPASS = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'] as const
 
@@ -50,7 +48,6 @@ function NearbyList({ point, traffic, ground }: NearbyTrafficProps) {
   if (traffic.status === 'error') {
     return <p className="m-0">Live traffic unavailable, so nearby aircraft are not known.</p>
   }
-  // Without the ground height, sea level is the honest floor: heights then read as above sea level.
   const groundMslM = ground.status === 'ready' ? ground.data : 0
   const near = trafficNear(traffic.data, point, groundMslM)
   if (near.length === 0) return <p className="m-0">None seen right now.</p>

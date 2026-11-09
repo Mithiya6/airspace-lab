@@ -32,7 +32,6 @@ export function EvidenceLegend() {
       <ul className="m-0 flex list-none flex-col gap-1.5 p-0">
         {PASS_STEPS.map((step) => (
           <li key={step.label} className="flex items-center gap-2.5">
-            {/* Twice the map's tint: a swatch this small would vanish at the fill's own strength. */}
             <span
               aria-hidden="true"
               className="size-3.5 shrink-0 rounded-[3px] border"

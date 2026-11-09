@@ -1,4 +1,3 @@
-// jsdom has no layout, so widths can only be checked in a real browser.
 const PHONE_WIDTHS = [390, 320]
 
 PHONE_WIDTHS.forEach((width) => {

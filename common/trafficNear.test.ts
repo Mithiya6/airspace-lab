@@ -5,7 +5,6 @@ import { trafficNear } from './trafficNear.ts'
 import { feetToMetres, nauticalMilesToMetres } from './units.ts'
 
 const POINT: LngLat = [-122.39, 37.62]
-// One minute of latitude is one nautical mile.
 const north = (nm: number): LngLat => [POINT[0], POINT[1] + nm / 60]
 
 function plane(icao24: string, position: LngLat, altitudeFt: number | null, onGround = false): Aircraft {

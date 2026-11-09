@@ -7,7 +7,6 @@ import { server } from '../../test/msw/server.ts'
 import { renderWithQuery } from '../../test/render.tsx'
 import { AircraftAirspace } from './AircraftAirspace.tsx'
 
-// Inside the Hayward Class D served by the default MSW handler (surface to just below 1,500 ft).
 const OVER_HAYWARD: LngLat = [-122.07, 37.66]
 
 const airborne = (feet: number) => ({ position: OVER_HAYWARD, altitudeM: feetToMetres(feet), onGround: false })

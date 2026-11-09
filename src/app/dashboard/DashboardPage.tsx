@@ -51,7 +51,6 @@ const START_PANELS: Record<StartPanelId, { title: string; icon: LucideIcon }> = 
   airspace: { title: 'Airspace', icon: Radar },
 }
 
-// 1px accent on the open tool, as wide as its label.
 const TOOLBAR_BUTTON_CLASS =
   'relative h-9 border-transparent bg-transparent px-2.5 font-normal text-fg-muted hover:bg-raised hover:text-fg aria-expanded:text-fg aria-expanded:after:absolute aria-expanded:after:inset-x-2.5 aria-expanded:after:-bottom-1 aria-expanded:after:h-px aria-expanded:after:bg-accent aria-pressed:text-fg aria-pressed:after:absolute aria-pressed:after:inset-x-2.5 aria-pressed:after:-bottom-1 aria-pressed:after:h-px aria-pressed:after:bg-accent'
 

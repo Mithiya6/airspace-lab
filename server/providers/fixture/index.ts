@@ -1,7 +1,6 @@
 import { TrafficSnapshot } from '@common/aircraft.ts'
 import type { TrafficProvider } from '../TrafficProvider.ts'
 
-// Adapted from an adsb.lol sample (data © adsb.lol contributors, ODbL).
 const AIRCRAFT = [
   {
     icao24: 'a36659',
@@ -29,7 +28,6 @@ const AIRCRAFT = [
   },
 ]
 
-// Ignores the requested bounds: the sample is Bay Area only, so other regions would show it too.
 export const fixtureTrafficProvider: TrafficProvider = {
   async getSnapshot() {
     return TrafficSnapshot.parse({

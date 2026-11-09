@@ -20,7 +20,6 @@ import { feetToMetres } from './units.ts'
 
 describe('cell keys', () => {
   it('puts a point exactly on a 30″ line in the cell to the east', () => {
-    // -122.25° is exactly 14,670 cells of 30″ west of the meridian, so it is a real grid line.
     expect(cellKey([-122.25, 37.5])).toBe('-14670:4500')
     expect(cellKey([-122.2500001, 37.5])).toBe('-14671:4500')
   })
@@ -29,12 +28,10 @@ describe('cell keys', () => {
     const corner: LngLat = [-122.38333333334, 37.5]
     const inside: LngLat = [-122.38, 37.5]
     expect(cellKeyFromCorner(corner)).toBe(cellKey(inside))
-    // Floor on the corner itself steps into the cell to the west. Corners must use round.
     expect(cellKey(corner)).not.toBe(cellKeyFromCorner(corner))
   })
 
   it('matches a real San Carlos corner to the FAA centre inside that cell', () => {
-    // Same centre the FAA layer reports, and the south-west corner faa-uas/normalise.ts stores.
     const corner: LngLat = [-122.25835, 37.50834]
     const centre: LngLat = [-122.25418226, 37.51250615]
     expect(cellKeyFromCorner(corner)).toBe(cellKey(centre))

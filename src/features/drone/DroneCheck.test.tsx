@@ -11,7 +11,6 @@ import { renderWithQuery } from '../../test/render.tsx'
 import { DroneCheck } from './DroneCheck.tsx'
 import type { RestrictionSource } from './droneCheck.ts'
 
-// Inside the default mock's 100 ft grid cell and this Hayward Class D (surface to just below 1,500 ft).
 const OVER_HAYWARD: [number, number] = [-122.07, 37.66]
 const LOS_ANGELES: [number, number] = [-118.41, 33.94]
 

@@ -33,7 +33,6 @@ function compareKey(a: string, b: string): number {
   return 0
 }
 
-/** In-memory store for tests and the local Node BFF. The rules match d1Store's SQL. */
 export function memoryStore(): EvidenceStore {
   const cells = new Map<string, StoredCell>()
   const sightings: StoredSighting[] = []

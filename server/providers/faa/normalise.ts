@@ -3,7 +3,6 @@ import { feetToMetres } from '@common/units.ts'
 import { z } from 'zod'
 import { PolygonGeometry, polygonsOf } from '../arcgis.ts'
 
-// Field names from the FAA Class_Airspace layer. Limits are in feet; codes are SFC or MSL.
 export const RawFeature = z.object({
   geometry: PolygonGeometry,
   properties: z.object({

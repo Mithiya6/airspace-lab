@@ -61,7 +61,6 @@ function scheduleText({ schedule }: Restriction): string {
   }
 }
 
-// FAA special-use airspace types. P is named by its letter: "prohibited" would read as this app's verdict.
 const SUA_LABEL: Record<Extract<Restriction, { kind: 'sua' }>['suaType'], { label: string; authorization: boolean }> = {
   A: { label: 'alert area', authorization: false },
   D: { label: 'danger area', authorization: false },
@@ -117,7 +116,6 @@ function waiting(title: string): FindingText {
   return { title, detail: '', needsAuthorization: false, pending: true }
 }
 
-// Never "allowed", "no-fly", "forbidden" or "permitted": a ceiling is what LAANC can authorize, not clearance.
 export function findingText(finding: DroneFinding): FindingText {
   switch (finding.kind) {
     case 'grid-pending':

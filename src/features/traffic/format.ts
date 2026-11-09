@@ -8,7 +8,6 @@ export function aircraftLabel(a: Aircraft): string {
   return a.callsign ?? a.registration ?? a.icao24
 }
 
-/** Uncorrected pressure altitude can read a few hundred feet low, so lower readings are not shown as a number. */
 const NEAR_SEA_LEVEL_FT = 50
 
 export function formatAltitude(a: Aircraft): string | null {
@@ -26,7 +25,6 @@ export function formatTrack(a: Aircraft): string | null {
   return a.trackDeg === null ? null : `${whole.format(a.trackDeg)}°`
 }
 
-// ATC data-block style: callsign, altitude in hundreds of feet, speed. "UPS948 007 141kt".
 export function formatDataTag(a: Aircraft): string {
   if (a.onGround) return `${aircraftLabel(a)} GND`
   const alt = a.altitudeM === null ? '---' : String(Math.max(0, Math.round(metresToFeet(a.altitudeM) / 100))).padStart(3, '0')
@@ -34,14 +32,12 @@ export function formatDataTag(a: Aircraft): string {
   return `${aircraftLabel(a)} ${alt}${speed}`
 }
 
-// The viewer's own clock, 24-hour with seconds, because the data moves every 10 s.
 const clock = new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit', second: '2-digit' })
 
 export function formatClock(iso: string): string {
   return clock.format(new Date(iso))
 }
 
-/** "45 s", "3 min", "2 h": how old the data is, in the largest whole unit. */
 export function formatAge(ms: number): string {
   const seconds = Math.max(0, Math.floor(ms / 1000))
   if (seconds < 60) return `${seconds} s`

@@ -22,40 +22,28 @@ type AppDeps = {
   elevationProvider: ElevationProvider
   restrictionProvider: RestrictionProvider
   tfrProvider: RestrictionProvider
-  /** Counts of low passes. The worker uses D1; Node dev and the tests use an in-memory store. */
   evidenceStore: EvidenceStore
-  /** Resolves false when this client is over its limit. Without one, nothing is limited (local dev). */
   rateLimit?: (key: string) => Promise<boolean>
-  /** Shared across server instances. Without one, each instance relies on its own memory (local dev). */
   sharedCache?: SharedCache
 }
 
 const HOUR_MS = 60 * 60 * 1000
 const CHART_POLICY: CachePolicy = { freshMs: 24 * HOUR_MS, staleMs: 7 * 24 * HOUR_MS }
-// Shared cache policies by route. A TFR list is never served stale: "TFRs unavailable" beats an old list.
-// Traffic is not here: it changes every few seconds.
 const SHARED_CACHE_POLICIES: Record<string, CachePolicy> = {
   '/api/airspace': CHART_POLICY,
   '/api/uas-grid': CHART_POLICY,
   '/api/restrictions': CHART_POLICY,
   '/api/tfrs': { freshMs: 10 * 60 * 1000, staleMs: 0 },
-  // One D1 read of the 24 h window every 15 min. An hour of stale data stands in if that read fails.
   '/api/ceiling-evidence': { freshMs: 15 * 60 * 1000, staleMs: HOUR_MS },
 }
 
 const RETRY_AFTER_SECONDS = 60
-// Airspace, the drone grid and the charted restrictions change in cycles of weeks, so the browser can keep
-// them for an hour.
 const CHART_CACHE_CONTROL = 'public, max-age=3600'
-// Terrain does not change; a day keeps repeat clicks off the slow upstream entirely.
 const ELEVATION_CACHE_CONTROL = 'public, max-age=86400'
-// TFRs appear at short notice; with the server's 15 min cache, a new one shows within about 20 min.
 const TFR_CACHE_CONTROL = 'public, max-age=300'
 
-// A known region id, not a free bbox, so a client can never ask for the whole world.
 const RegionQuery = z.object({ region: z.enum(REGION_IDS) })
 
-// A point, but only inside the named region's bounds: the same rule, for a single position.
 const PointQuery = RegionQuery.extend({ lng: z.coerce.number(), lat: z.coerce.number() }).refine(
   ({ region, lng, lat }) => isInBounds([lng, lat], REGIONS[region].dataBounds),
 )
@@ -81,12 +69,10 @@ export function createApp({
 }: AppDeps) {
   const app = new Hono().basePath('/api')
 
-  // The API only returns JSON, so its CSP can forbid everything.
   app.use(secureHeaders({ contentSecurityPolicy: { defaultSrc: ["'none'"], frameAncestors: ["'none'"] } }))
 
   if (rateLimit) {
     app.use(async (c, next) => {
-      // There are no user accounts, so the client IP is the only key. Cloudflare sets this header.
       const key = c.req.header('cf-connecting-ip') ?? 'unknown'
       if (await rateLimit(key)) return next()
       const body: ApiError = { error: { code: 'rate_limited', message: 'Too many requests, try again shortly' } }
@@ -132,7 +118,6 @@ export function createApp({
     return c.json(snapshot)
   })
 
-  // Its own route, so a TFR feed failure is a failed request ("TFRs unavailable"), never an empty list.
   app.get('/tfrs', async (c) => {
     const query = RegionQuery.safeParse(c.req.query())
     if (!query.success) return c.json(invalidRegion, 400)
@@ -146,7 +131,6 @@ export function createApp({
     if (!query.success) return c.json(invalidRegion, 400)
     const windowEnd = Date.now()
     const windowStart = windowEnd - EVIDENCE_WINDOW_MS
-    // Rethrown as an upstream failure so the shared cache can answer with its stale copy.
     let aggregate: EvidenceAggregate
     try {
       aggregate = await evidenceStore.aggregate(windowStart, windowEnd)

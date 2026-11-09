@@ -2,11 +2,9 @@ import type { LngLat } from '@common/geo.ts'
 import { feetToMetres } from '@common/units.ts'
 import type { EvidenceStore } from './types.ts'
 
-/** San Carlos fixture cell, and a point inside it. The Cypress drone-check scan uses this point. */
 export const FIXTURE_EVIDENCE_CORNER: LngLat = [-122.25835, 37.50834]
 export const FIXTURE_EVIDENCE_POINT: LngLat = [-122.25418226, 37.51250615]
 
-/** A few low passes for the offline demo and the a11y scan. Live collection does not use this. */
 export async function seedFixtureEvidence(store: EvidenceStore): Promise<void> {
   const observedAt = Date.now() - 60_000
   const groundMslM = 3

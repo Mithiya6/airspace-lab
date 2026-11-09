@@ -28,7 +28,6 @@ function distanceMetres([lng1, lat1]: LngLat, [lng2, lat2]: LngLat): number {
   return 2 * EARTH_RADIUS_M * Math.asin(Math.sqrt(a))
 }
 
-// adsb.lol only supports circle queries, so we ask for the circle that covers the box.
 export function circleCovering([[west, south], [east, north]]: Bounds): { centre: LngLat; radiusNm: number } {
   const centre: LngLat = [(west + east) / 2, (south + north) / 2]
   const radiusNm = Math.ceil(metresToNauticalMiles(distanceMetres(centre, [east, north])))

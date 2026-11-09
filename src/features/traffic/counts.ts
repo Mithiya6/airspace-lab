@@ -1,6 +1,5 @@
 import type { Aircraft } from '@common/aircraft.ts'
 
-/** One bucket per aircraft, from its own fields, so the three always add up to the total. */
 export function countByState(aircraft: readonly Aircraft[]) {
   let onGround = 0
   let airborne = 0

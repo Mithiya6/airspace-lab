@@ -40,7 +40,6 @@ export default function BaseMap({
   const containerRef = useRef<HTMLDivElement>(null)
   const overlayRef = useRef<MapLibreOverlay | null>(null)
 
-  // Let the effect call the latest callbacks without re-creating the map when they change.
   const handleReady = useEffectEvent((map: MapLibreMap) => onReady?.(map))
   const handleEmptyClick = useEffectEvent((point: LngLat) => onEmptyClick?.(point))
   const handleViewChange = useEffectEvent((map: MapLibreMap) =>
@@ -73,7 +72,6 @@ export default function BaseMap({
       handleReady(map)
       handleViewChange(map)
     })
-    // moveend fires once when a pan or zoom settles, not on every frame; resize covers a rotated phone.
     map.on('moveend', () => handleViewChange(map))
     map.on('resize', () => handleViewChange(map))
 
@@ -81,7 +79,6 @@ export default function BaseMap({
       overlayRef.current = null
       map.remove()
     }
-    // Created once per mount: styleUrl and initialBounds are read only at creation.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 

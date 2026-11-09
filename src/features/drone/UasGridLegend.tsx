@@ -17,7 +17,6 @@ export function UasGridLegend({ effective }: UasGridLegendProps) {
           const { hex, fillAlpha, label } = CEILING_STYLE[band]
           return (
             <li key={band} className="flex items-center gap-2.5">
-              {/* Twice the map's tint: at 7-20 % a swatch this small would vanish on the panel surface. */}
               <span
                 aria-hidden="true"
                 className="size-3.5 shrink-0 rounded-[3px] border"

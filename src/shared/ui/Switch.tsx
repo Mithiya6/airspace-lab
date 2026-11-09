@@ -7,8 +7,6 @@ type SwitchProps = Omit<ComponentProps<'button'>, 'onClick' | 'onChange' | 'chil
   onCheckedChange: (checked: boolean) => void
 }
 
-// The whole row is the hit area (44px tall); the track itself stays small and neutral, so the map's
-// colours are the only colour on screen. On is the ink colour, not the accent.
 export function Switch({ label, checked, onCheckedChange, className, ...props }: SwitchProps) {
   return (
     <button
@@ -30,7 +28,6 @@ export function Switch({ label, checked, onCheckedChange, className, ...props }:
         aria-hidden="true"
         className="inline-flex h-4.5 w-8 shrink-0 items-center rounded-full border border-control bg-raised p-0.5 group-aria-checked:border-fg group-aria-checked:bg-fg"
       >
-        {/* translate-x is physical, so RTL needs the mirrored value. */}
         <span className="size-3 rounded-full bg-fg-muted group-aria-checked:translate-x-3.5 group-aria-checked:bg-canvas motion-safe:transition-transform rtl:group-aria-checked:-translate-x-3.5" />
       </span>
     </button>

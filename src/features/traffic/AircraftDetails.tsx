@@ -10,7 +10,6 @@ function Value({ value }: { value: string | null }) {
 }
 
 type AircraftDetailsProps = Readonly<{
-  /** Extra rows from other features (e.g. airspace), passed in by the dashboard. */
   extra?: ReactNode
 }>
 
@@ -26,7 +25,6 @@ export function AircraftDetails({ extra }: AircraftDetailsProps) {
 
   return (
     <div className="flex flex-col gap-4">
-      {/* Identifiers are codes, so they keep the mono face; the words between them do not. */}
       <p className="text-xs text-fg-muted">
         <span className="font-mono">{aircraft.typeCode ?? 'Unknown type'}</span> ·{' '}
         <span className="font-mono">{aircraft.registration ?? '—'}</span> · ICAO{' '}
