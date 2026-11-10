@@ -39,7 +39,7 @@ function layers(zones: AirspaceZone[], selectedId: string | null = null) {
     (l): l is PathLayer<Outline, PathStyleExtensionProps<Outline>> => l.id === 'airspace-outline' && l instanceof PathLayer,
   )
   const selected = all.find((l) => l.id === 'airspace-selected-outline')
-  if (!fill || !line || !selected) throw new Error('expected fill, outline and selected-outline layers')
+  if (!fill || !line) throw new Error('expected fill and outline layers')
   return { fill, line, selected }
 }
 
@@ -61,8 +61,8 @@ describe('createAirspaceLayers', () => {
   })
 
   it('draws the selection outline only around the selected zone', () => {
-    expect(layers([zone('B'), zone('D')], 'D').selected.props.data).toEqual([{ zone: zone('D'), path: outline }])
-    expect(layers([zone('B'), zone('D')], null).selected.props.data).toEqual([])
+    expect(layers([zone('B'), zone('D')], 'D').selected?.props.data).toEqual([{ zone: zone('D'), path: outline }])
+    expect(layers([zone('B'), zone('D')], null).selected).toBeUndefined()
   })
 
   it('fills with a faint tint of the class colour', () => {

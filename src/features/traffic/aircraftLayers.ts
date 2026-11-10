@@ -108,6 +108,11 @@ export function createAircraftLayers(
     }),
     dots('aircraft-dots', aircraft.filter((a) => !hasTrack(a)), 5, false),
     planes('aircraft-planes', aircraft.filter(hasTrack), 26, false),
+  ]
+  // deck.gl compiles shaders even for an empty layer, so the selection layers exist only with a selection.
+  if (selected.length === 0) return layers
+
+  layers.push(
     dots('aircraft-selected-dot', selected.filter((a) => !hasTrack(a)), 7, true),
     planes('aircraft-selected-plane', selected.filter(hasTrack), 34, true),
     new TextLayer<Aircraft>({
@@ -128,6 +133,6 @@ export function createAircraftLayers(
       getBorderColor: MAP_RGB.selection,
       getBorderWidth: 1,
     }),
-  ]
+  )
   return layers
 }

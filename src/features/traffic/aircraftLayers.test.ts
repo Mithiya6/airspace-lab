@@ -44,8 +44,13 @@ describe('createAircraftLayers', () => {
     const tag = (selectedId: string | null) =>
       createAircraftLayers([base], { ...options, selectedId }).find((l) => l.id === 'aircraft-selected-tag')
 
-    expect(tag(null)?.props.data).toEqual([])
+    expect(tag(null)).toBeUndefined()
     expect(tag('a36659')?.props.data).toEqual([base])
+  })
+
+  it('leaves out every selection layer when nothing is selected', () => {
+    const ids = createAircraftLayers([base], { selectedId: null, onSelect: vi.fn(), onHover: vi.fn() }).map((l) => l.id)
+    expect(ids).toEqual(['aircraft-tails', 'aircraft-dots', 'aircraft-planes'])
   })
 
   it('can stop taking clicks, so they reach the map below', () => {
