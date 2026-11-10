@@ -48,6 +48,10 @@ describe('Metar', () => {
     expect(Metar.safeParse(withoutOptionals).success).toBe(true)
   })
 
+  it('accepts an obscured sky layer', () => {
+    expect(Metar.safeParse({ ...ksfo, clouds: [{ cover: 'OVX', baseM: 30 }] }).success).toBe(true)
+  })
+
   it('accepts a variable wind', () => {
     expect(Metar.safeParse({ ...ksfo, windDirDeg: 'variable' }).success).toBe(true)
   })

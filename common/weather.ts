@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import { Latitude, Longitude } from './geo.ts'
 
-const CLOUD_COVERS = ['SKC', 'CLR', 'FEW', 'SCT', 'BKN', 'OVC'] as const
+const CLOUD_COVERS = ['SKC', 'CLR', 'FEW', 'SCT', 'BKN', 'OVC', 'OVX'] as const
 
 const CloudLayer = z.object({
   cover: z.enum(CLOUD_COVERS),

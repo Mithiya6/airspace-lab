@@ -6,6 +6,7 @@ import { parseServerEnv } from './env.ts'
 import { collectEvidence } from './evidence/collect.ts'
 import { d1Store } from './evidence/d1Store.ts'
 import {
+  createAirportProvider,
   createAirspaceProvider,
   createElevationProvider,
   createRestrictionProvider,
@@ -20,6 +21,7 @@ const evidenceStore = d1Store(env.EVIDENCE_DB)
 
 const app = createApp({
   trafficProvider,
+  airportProvider: createAirportProvider(config.AIRSPACE_PROVIDER),
   airspaceProvider: createAirspaceProvider(config.AIRSPACE_PROVIDER),
   uasGridProvider: createUasGridProvider(config.AIRSPACE_PROVIDER),
   elevationProvider: createElevationProvider(config.AIRSPACE_PROVIDER),

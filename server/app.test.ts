@@ -1,4 +1,5 @@
 import { TrafficSnapshot } from '@common/aircraft.ts'
+import { AirportSnapshot } from '@common/airports.ts'
 import { AirspaceSnapshot } from '@common/airspace.ts'
 import { CeilingEvidence, EVIDENCE_WINDOW_MS } from '@common/ceilingEvidence.ts'
 import { GroundElevation } from '@common/elevation.ts'
@@ -12,6 +13,7 @@ import { createApp } from './app.ts'
 import { memoryStore } from './evidence/memoryStore.ts'
 import type { AirspaceProvider } from './providers/AirspaceProvider.ts'
 import { UpstreamError } from './providers/errors.ts'
+import { fixtureAirportProvider } from './providers/fixture/airports.ts'
 import { fixtureAirspaceProvider } from './providers/fixture/airspace.ts'
 import { fixtureTrafficProvider } from './providers/fixture/index.ts'
 import { fixtureElevationProvider } from './providers/fixture/elevation.ts'
@@ -22,6 +24,7 @@ import type { TrafficProvider } from './providers/TrafficProvider.ts'
 
 const fixtures = {
   trafficProvider: fixtureTrafficProvider,
+  airportProvider: fixtureAirportProvider,
   airspaceProvider: fixtureAirspaceProvider,
   uasGridProvider: fixtureUasGridProvider,
   elevationProvider: fixtureElevationProvider,
@@ -72,6 +75,24 @@ describe('BFF', () => {
     expect(res.status).toBe(200)
     expect(res.headers.get('cache-control')).toBe('public, max-age=3600')
     expect(parsed.success && parsed.data.zones.length).toBeGreaterThan(0)
+  })
+
+  it('GET /api/airports returns the fixture airports the browser may cache for an hour', async () => {
+    const res = await app.request('/api/airports?region=sfbay')
+    const parsed = AirportSnapshot.safeParse(await res.json())
+
+    expect(res.status).toBe(200)
+    expect(res.headers.get('cache-control')).toBe('public, max-age=3600')
+    expect(parsed.success && parsed.data.airports.map((airport) => airport.ident)).toEqual(['SFO', 'OAK', 'SJC', 'HAF', 'JMC'])
+  })
+
+  it('an airports upstream failure is a 502 without the cache header', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    const failing = createApp({ ...fixtures, airportProvider: { getAirports: () => Promise.reject(new UpstreamError('down')) } })
+    const res = await failing.request('/api/airports?region=sfbay')
+
+    expect(res.status).toBe(502)
+    expect(res.headers.get('cache-control')).toBeNull()
   })
 
   it('GET /api/airspace asks the provider for the region’s bounds', async () => {
@@ -240,7 +261,7 @@ describe('BFF', () => {
     expect(ApiError.parse(await res.json()).error.code).toBe('upstream_unavailable')
   })
 
-  it.each(['/api/traffic', '/api/traffic?region=mars', '/api/airspace', '/api/airspace?region=mars', '/api/uas-grid?region=mars', '/api/restrictions?region=mars', '/api/ceiling-evidence', '/api/ceiling-evidence?region=mars'])('%s is a 400 invalid_query', async (path) => {
+  it.each(['/api/traffic', '/api/traffic?region=mars', '/api/airports', '/api/airports?region=mars', '/api/airspace', '/api/airspace?region=mars', '/api/uas-grid?region=mars', '/api/restrictions?region=mars', '/api/ceiling-evidence', '/api/ceiling-evidence?region=mars'])('%s is a 400 invalid_query', async (path) => {
     const res = await app.request(path)
 
     expect(res.status).toBe(400)

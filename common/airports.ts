@@ -12,6 +12,7 @@ export const Airport = z.object({
   kind: z.enum(['airport', 'heliport', 'seaplane']),
   privateUse: z.boolean(),
   military: z.boolean(),
+  operational: z.boolean(),
   position: z.tuple([Longitude, Latitude]),
   elevationM: z.number().min(-500).max(9000),
   city: z.string().min(1).max(60).nullable(),

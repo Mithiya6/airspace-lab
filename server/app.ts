@@ -7,6 +7,7 @@ import type { HealthResponse } from '@common/health.ts'
 import { REGION_IDS, REGIONS } from '@common/regions.ts'
 import { z } from 'zod'
 import type { EvidenceStore } from './evidence/types.ts'
+import type { AirportProvider } from './providers/AirportProvider.ts'
 import type { AirspaceProvider } from './providers/AirspaceProvider.ts'
 import type { ElevationProvider } from './providers/ElevationProvider.ts'
 import { UpstreamError } from './providers/errors.ts'
@@ -17,6 +18,7 @@ import { sharedCacheMiddleware, type CachePolicy, type SharedCache } from './sha
 
 type AppDeps = {
   trafficProvider: TrafficProvider
+  airportProvider: AirportProvider
   airspaceProvider: AirspaceProvider
   uasGridProvider: UasGridProvider
   elevationProvider: ElevationProvider
@@ -30,6 +32,7 @@ type AppDeps = {
 const HOUR_MS = 60 * 60 * 1000
 const CHART_POLICY: CachePolicy = { freshMs: 24 * HOUR_MS, staleMs: 7 * 24 * HOUR_MS }
 const SHARED_CACHE_POLICIES: Record<string, CachePolicy> = {
+  '/api/airports': CHART_POLICY,
   '/api/airspace': CHART_POLICY,
   '/api/uas-grid': CHART_POLICY,
   '/api/restrictions': CHART_POLICY,
@@ -58,6 +61,7 @@ const invalidPoint: ApiError = {
 
 export function createApp({
   trafficProvider,
+  airportProvider,
   airspaceProvider,
   uasGridProvider,
   elevationProvider,
@@ -92,6 +96,14 @@ export function createApp({
     const query = RegionQuery.safeParse(c.req.query())
     if (!query.success) return c.json(invalidRegion, 400)
     return c.json(await trafficProvider.getSnapshot(REGIONS[query.data.region].dataBounds))
+  })
+
+  app.get('/airports', async (c) => {
+    const query = RegionQuery.safeParse(c.req.query())
+    if (!query.success) return c.json(invalidRegion, 400)
+    const snapshot = await airportProvider.getAirports(REGIONS[query.data.region].dataBounds)
+    c.header('Cache-Control', CHART_CACHE_CONTROL)
+    return c.json(snapshot)
   })
 
   app.get('/airspace', async (c) => {

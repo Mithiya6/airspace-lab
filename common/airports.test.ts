@@ -9,6 +9,7 @@ const sfo = {
   kind: 'airport',
   privateUse: false,
   military: false,
+  operational: true,
   position: [-122.375, 37.619],
   elevationM: 4,
   city: 'San Francisco',
@@ -23,6 +24,11 @@ describe('Airport', () => {
     expect(Airport.safeParse({ ...sfo, ident: '7CL4', icao: null, kind: 'heliport', privateUse: true, city: null }).success).toBe(
       true,
     )
+  })
+
+  it('records whether the airfield is operational', () => {
+    expect(Airport.safeParse({ ...sfo, operational: false }).success).toBe(true)
+    expect(Airport.safeParse({ ...sfo, operational: undefined }).success).toBe(false)
   })
 
   it('rejects an unknown kind', () => {

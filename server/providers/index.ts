@@ -1,5 +1,6 @@
 import type { ServerEnv } from '../env.ts'
 import { createAdsbLolProvider } from './adsblol/index.ts'
+import type { AirportProvider } from './AirportProvider.ts'
 import type { AirspaceProvider } from './AirspaceProvider.ts'
 import type { ElevationProvider } from './ElevationProvider.ts'
 import { createFaaRestrictionProvider } from './faa-restrictions/index.ts'
@@ -8,7 +9,9 @@ import { fixtureElevationProvider } from './fixture/elevation.ts'
 import { fixtureRestrictionProvider } from './fixture/restrictions.ts'
 import { fixtureTfrProvider } from './fixture/tfrs.ts'
 import { createOpenMeteoElevationProvider } from './open-meteo/index.ts'
+import { createFaaAirportProvider } from './faa-airports/index.ts'
 import { createFaaAirspaceProvider } from './faa/index.ts'
+import { fixtureAirportProvider } from './fixture/airports.ts'
 import { fixtureAirspaceProvider } from './fixture/airspace.ts'
 import { createFaaUasGridProvider } from './faa-uas/index.ts'
 import { fixtureTrafficProvider } from './fixture/index.ts'
@@ -19,6 +22,10 @@ import type { UasGridProvider } from './UasGridProvider.ts'
 
 export function createTrafficProvider(name: ServerEnv['TRAFFIC_PROVIDER']): TrafficProvider {
   return name === 'fixture' ? fixtureTrafficProvider : createAdsbLolProvider()
+}
+
+export function createAirportProvider(name: ServerEnv['AIRSPACE_PROVIDER']): AirportProvider {
+  return name === 'fixture' ? fixtureAirportProvider : createFaaAirportProvider()
 }
 
 export function createAirspaceProvider(name: ServerEnv['AIRSPACE_PROVIDER']): AirspaceProvider {
