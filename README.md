@@ -11,7 +11,7 @@ authorization** — the app never answers "can I fly here?".
 > **Not for operational use.** A personal portfolio project. It uses only public Unmanned Traffic Management (UTM)
 > concepts and open data, and is not affiliated with any employer or commercial UTM product.
 
-![Airspace Lab: live Bay Area traffic coloured by altitude, with the Airspace panel and an aircraft's details](docs/images/airspace-lab.png)
+![Airspace Lab: map-first Bay Area view with live traffic, Class B/C/D airspace, airports, and hatched restrictions](docs/images/airspace-lab.png)
 
 ## What it does
 
