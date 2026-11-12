@@ -35,7 +35,7 @@ export function createAirspaceLayers(
 ): Layer[] {
   const selected = zones.filter((z) => z.id === selectedId)
 
-  return [
+  const layers: Layer[] = [
     new SolidPolygonLayer<AirspaceZone>({
       id: 'airspace-fill',
       data: zones,
@@ -58,7 +58,11 @@ export function createAirspaceLayers(
       dashJustified: true,
       extensions: [new PathStyleExtension({ dash: true })],
     }),
-    // Solid and thicker in the selection colour: the selected zone stands out by width as well as colour.
+  ]
+  // deck.gl compiles shaders even for an empty layer, so the selection outline exists only with a selection.
+  if (selected.length === 0) return layers
+
+  layers.push(
     new PathLayer<Outline>({
       id: 'airspace-selected-outline',
       data: outlinesOf(selected),
@@ -67,5 +71,6 @@ export function createAirspaceLayers(
       getWidth: SELECTED_WIDTH_PX,
       widthUnits: 'pixels',
     }),
-  ]
+  )
+  return layers
 }

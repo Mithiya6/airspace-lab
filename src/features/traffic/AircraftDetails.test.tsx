@@ -41,6 +41,14 @@ describe('AircraftDetails', () => {
     expect(strip[3]?.firstElementChild).toHaveClass('text-fg-muted')
   })
 
+  it('shows pressure and MSL when QNH moves the altitude by more than 50 ft', async () => {
+    serve([helicopter])
+    renderWithQuery(<AircraftDetails altimeter={{ altimeterPa: 102_180, icao: 'KSFO' }} />)
+
+    expect(await screen.findByText('1,131 ft MSL')).toBeInTheDocument()
+    expect(screen.getByText('900 ft pressure')).toBeInTheDocument()
+  })
+
   it('says so when the selected aircraft has left the data', async () => {
     serve([])
     renderWithQuery(<AircraftDetails />)

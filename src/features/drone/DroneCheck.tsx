@@ -1,18 +1,20 @@
 import type { Aircraft } from '@common/aircraft.ts'
+import type { AltimeterReading } from '@common/altitude.ts'
 import type { AirspaceZone } from '@common/airspace.ts'
+import type { CeilingEvidence } from '@common/ceilingEvidence.ts'
 import { isInBounds, type LngLat } from '@common/geo.ts'
 import { feetToMetres, metresToFeet } from '@common/units.ts'
 import { useId, useState } from 'react'
 import { activeRegion } from '../../shared/config/region.ts'
 import { loadState, type LoadState } from '../../shared/loadState.ts'
 import { cn } from '../../shared/ui/cn.ts'
+import { CellEvidence } from './CellEvidence.tsx'
 import { droneCheck, type DroneFinding, type RestrictionSource } from './droneCheck.ts'
 import { findingText } from './findingText.ts'
 import { NearbyTraffic } from './NearbyTraffic.tsx'
 import { useGroundElevation } from './useGroundElevation.ts'
 import { useUasGrid } from './useUasGrid.ts'
 
-// The facility maps publish ceilings in 50 ft steps up to Part 107's 400 ft, so the control moves the same way.
 const MAX_HEIGHT_FT = 400
 const STEP_FT = 50
 const DEFAULT_HEIGHT_FT = 100
@@ -25,12 +27,13 @@ type DroneCheckProps = Readonly<{
   tfrs: RestrictionSource
   charted: RestrictionSource
   traffic: LoadState<readonly Aircraft[]>
+  evidence: LoadState<CeilingEvidence>
+  altimeter?: AltimeterReading | null
 }>
 
-export function DroneCheck({ point, zones, tfrs, charted, traffic }: DroneCheckProps) {
+export function DroneCheck({ point, zones, tfrs, charted, traffic, evidence, altimeter = null }: DroneCheckProps) {
   const [heightFt, setHeightFt] = useState(DEFAULT_HEIGHT_FT)
   const heightId = useId()
-  // The map's camera is free but its data stops at the region, so an empty answer out there would mean nothing.
   const inRegion = isInBounds(point, activeRegion.dataBounds)
   const grid = loadState(useUasGrid({ enabled: inRegion }), ({ cells }) => cells)
   const ground = loadState(useGroundElevation(point, { enabled: inRegion }), ({ groundMslM }) => groundMslM)
@@ -93,7 +96,8 @@ export function DroneCheck({ point, zones, tfrs, charted, traffic }: DroneCheckP
         })}
       </ul>
 
-      {inRegion && <NearbyTraffic point={point} traffic={traffic} ground={ground} />}
+      {inRegion && <NearbyTraffic point={point} traffic={traffic} ground={ground} altimeter={altimeter} />}
+      {inRegion && <CellEvidence point={point} evidence={evidence} />}
 
       <p className="m-0 text-xs text-fg-faint">
         {groundMslM !== null && `Ground about ${feet.format(metresToFeet(groundMslM))} ft above sea level (approximate). `}

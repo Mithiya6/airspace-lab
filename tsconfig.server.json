@@ -29,6 +29,6 @@
     "erasableSyntaxOnly": true,
     "noFallthroughCasesInSwitch": true
   },
-  "include": ["server", "common"],
-  "exclude": ["server/worker.ts"]
+  "include": ["server", "common", "scripts"],
+  "exclude": ["server/worker.ts", "server/evidence/d1Store.ts"]
 }

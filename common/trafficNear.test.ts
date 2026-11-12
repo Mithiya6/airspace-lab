@@ -5,7 +5,6 @@ import { trafficNear } from './trafficNear.ts'
 import { feetToMetres, nauticalMilesToMetres } from './units.ts'
 
 const POINT: LngLat = [-122.39, 37.62]
-// One minute of latitude is one nautical mile.
 const north = (nm: number): LngLat => [POINT[0], POINT[1] + nm / 60]
 
 function plane(icao24: string, position: LngLat, altitudeFt: number | null, onGround = false): Aircraft {
@@ -60,5 +59,12 @@ describe('trafficNear', () => {
 
     expect(near.map((n) => n.aircraft.icao24)).toEqual(['ccccc1'])
     expect(near[0]?.heightAboveGroundM).toBeCloseTo(feetToMetres(1800))
+  })
+
+  it('uses QNH-corrected altitude when an altimeter reading is provided', () => {
+    // 1980 ft pressure is under the 2,000 ft AGL cap; +~230 ft from high QNH pushes it out.
+    const highQnh = { altimeterPa: 102_180, icao: 'KSFO' }
+    expect(trafficNear([plane('ddddd1', north(1), 1980)], POINT, 0).map((n) => n.aircraft.icao24)).toEqual(['ddddd1'])
+    expect(trafficNear([plane('ddddd1', north(1), 1980)], POINT, 0, highQnh)).toEqual([])
   })
 })

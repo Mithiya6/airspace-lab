@@ -8,7 +8,6 @@ function msl(feet: number) {
   return { altitudeM: feetToMetres(feet), reference: 'MSL' } as const
 }
 
-// Simplified from the FAA Class Airspace layer (public use), cycle effective 29 Oct 2026.
 const ZONES = [
   {
     id: 'fixture-sfo-b-surface',
@@ -76,7 +75,6 @@ const ZONES = [
   },
 ]
 
-// Ignores the requested bounds: the sample is Bay Area only, like the traffic fixture.
 export const fixtureAirspaceProvider: AirspaceProvider = {
   async getSnapshot() {
     return AirspaceSnapshot.parse({ source: 'fixture', effective: null, zones: ZONES })

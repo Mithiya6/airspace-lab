@@ -4,10 +4,6 @@ import type { Restriction } from '@common/restrictions.ts'
 const METRES_PER_DEGREE_LAT = 111_320
 const CIRCLE_STEPS = 64
 
-/**
- * A closed ring approximating a circle. Treats the Earth as flat around the centre, which is off by
- * centimetres at a stadium's 3 NM; 64 steps keep the outline within ~0.1 % of the true radius.
- */
 export function circleRing([lng, lat]: LngLat, radiusM: number, steps = CIRCLE_STEPS): LngLat[] {
   const dLat = radiusM / METRES_PER_DEGREE_LAT
   const dLng = dLat / Math.cos((lat * Math.PI) / 180)

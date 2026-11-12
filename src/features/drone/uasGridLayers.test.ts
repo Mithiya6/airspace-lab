@@ -14,13 +14,11 @@ const REGION: Bounds = [
   [-123.2, 36.9],
   [-121.4, 38.4],
 ]
-// About 10 km across, around San Carlos.
 const ZOOMED: Bounds = [
   [-122.3, 37.48],
   [-122.2, 37.55],
 ]
 
-// A 1,000 px wide map: the region view puts 216 cells across it (about 5 px each), the zoomed one 12 (about 83 px).
 function layers(view: Bounds | null) {
   const all = createUasGridLayers([sfo, sanCarlos, woodside], view, 1000)
   const fill = all.find((l): l is SolidPolygonLayer<UasCell> => l instanceof SolidPolygonLayer)
@@ -42,7 +40,6 @@ describe('createUasGridLayers', () => {
   })
 
   it('writes numbers only for cells in view once zoomed in', () => {
-    // Woodside's cell is south of the zoomed view, so only San Carlos gets a number.
     expect(layers(ZOOMED).labels.props.data).toEqual([sanCarlos])
   })
 })

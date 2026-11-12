@@ -1,17 +1,18 @@
 import type { TrafficSnapshot } from '@common/aircraft.ts'
+import type { AirportSnapshot } from '@common/airports.ts'
 import type { AirspaceSnapshot } from '@common/airspace.ts'
+import type { CeilingEvidence } from '@common/ceilingEvidence.ts'
 import type { GroundElevation } from '@common/elevation.ts'
 import type { HealthResponse } from '@common/health.ts'
 import type { RestrictionSnapshot } from '@common/restrictions.ts'
 import type { UasGrid } from '@common/uas.ts'
+import type { WeatherSnapshot } from '@common/weather.ts'
 import { http, HttpResponse } from 'msw'
 
-/** Default happy-path handlers. Override per test with server.use(...). */
 export const handlers = [
   http.get('*/api/health', () =>
     HttpResponse.json<HealthResponse>({ status: 'ok', time: '2026-01-01T00:00:00.000Z' }),
   ),
-  // Stamped at request time, so the default traffic is always fresh; tests of stale data override it.
   http.get('*/api/traffic', () =>
     HttpResponse.json<TrafficSnapshot>({
       time: new Date().toISOString(),
@@ -28,6 +29,64 @@ export const handlers = [
           groundSpeedMps: 68.3,
           trackDeg: 309.8,
           verticalRateMps: -2.9,
+        },
+      ],
+    }),
+  ),
+  http.get('*/api/airports', () =>
+    HttpResponse.json<AirportSnapshot>({
+      fetchedAt: '2026-11-10T18:00:00Z',
+      airports: [
+        {
+          id: 'SFO',
+          ident: 'SFO',
+          icao: 'KSFO',
+          name: 'San Francisco Intl',
+          kind: 'airport',
+          privateUse: false,
+          military: false,
+          operational: true,
+          position: [-122.37543, 37.61881],
+          elevationM: 3.99288,
+          city: 'SAN FRANCISCO',
+        },
+        {
+          id: 'JMC',
+          ident: 'JMC',
+          icao: 'KJMC',
+          name: 'Commodore Center',
+          kind: 'heliport',
+          privateUse: true,
+          military: false,
+          operational: true,
+          position: [-122.512891, 37.878561],
+          elevationM: 0.6096,
+          city: 'SAUSALITO',
+        },
+      ],
+    }),
+  ),
+  http.get('*/api/weather', () =>
+    HttpResponse.json<WeatherSnapshot>({
+      fetchedAt: '2026-11-12T07:37:00Z',
+      metars: [
+        {
+          icao: 'KSFO',
+          observedAt: '2026-11-12T06:56:00.000Z',
+          position: [-122.3656, 37.6196],
+          windDirDeg: 0,
+          windSpeedMs: 0,
+          windGustMs: null,
+          visibilityM: 16093.44,
+          visibilityAtLeast: true,
+          altimeterPa: 101330,
+          temperatureC: 15,
+          dewpointC: 10.6,
+          clouds: [],
+          verticalVisibilityM: null,
+          weather: null,
+          flightCategory: 'VFR',
+          raw: 'METAR KSFO 120656Z 00000KT 10SM CLR 15/11 A2992 RMK AO2 SLP131 T01500106',
         },
       ],
     }),
@@ -57,7 +116,6 @@ export const handlers = [
       ],
     }),
   ),
-  // One 100 ft cell over Hayward's Class D (the airspace handler above), effective 29 Oct 2026.
   http.get('*/api/uas-grid', () =>
     HttpResponse.json<UasGrid>({
       source: 'fixture',
@@ -65,7 +123,6 @@ export const handlers = [
       cells: [{ southWest: [-122.075, 37.658], ceilingAglM: 30.48 }],
     }),
   ),
-  // Oracle Park's stadium circle, as the FAA provider shapes it.
   http.get('*/api/restrictions', () =>
     HttpResponse.json<RestrictionSnapshot>({
       source: 'fixture',
@@ -82,9 +139,18 @@ export const handlers = [
       ],
     }),
   ),
-  // The Bay Area's usual state: the feed answers, with nothing in the region.
   http.get('*/api/tfrs', () => HttpResponse.json<RestrictionSnapshot>({ source: 'fixture', restrictions: [] })),
-  // Flat ground at 50 ft wherever asked.
+  http.get('*/api/ceiling-evidence', () => {
+    const windowEnd = 1_700_000_000_000
+    return HttpResponse.json<CeilingEvidence>({
+      region: 'sfbay',
+      windowStart: windowEnd - 24 * 60 * 60 * 1000,
+      windowEnd,
+      minutesExpected: 1440,
+      minutesCollected: 1440,
+      cells: [],
+    })
+  }),
   http.get('*/api/elevation', ({ request }) => {
     const url = new URL(request.url)
     return HttpResponse.json<GroundElevation>({

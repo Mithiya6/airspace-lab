@@ -1,11 +1,9 @@
 import { ApiError } from '@common/error.ts'
 import type { z } from 'zod'
 
-/** Thrown for any failed call to our BFF: HTTP error or a body that breaks the contract. */
 export class ApiRequestError extends Error {
   override readonly name = 'ApiRequestError'
   readonly status: number
-  /** Stable code from the ApiError body ("not_found"), or our own ("http_error", "invalid_response"). */
   readonly code: string
 
   constructor(message: string, status: number, code: string) {
@@ -15,14 +13,12 @@ export class ApiRequestError extends Error {
   }
 }
 
-/** Calls our BFF and validates the response. */
 export async function apiFetch<Schema extends z.ZodType>(
   path: `/api/${string}`,
   schema: Schema,
   init?: RequestInit,
 ): Promise<z.output<Schema>> {
   const res = await fetch(path, init)
-  // A failed response may have no JSON body at all (e.g. a proxy 502).
   const body: unknown = await res.json().catch(() => null)
 
   if (!res.ok) {

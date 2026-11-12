@@ -1,3 +1,4 @@
+import type { AltimeterReading } from '@common/altitude.ts'
 import type { AircraftPosition } from '@common/airspaceQuery.ts'
 import type { ReactNode } from 'react'
 import { FactList } from '../../shared/ui/FactList.tsx'
@@ -7,11 +8,12 @@ import { useZonesAt } from './useZonesAt.ts'
 
 type AircraftAirspaceProps = Readonly<{
   position: AircraftPosition
+  altimeter?: AltimeterReading | null
 }>
 
-export function AircraftAirspace({ position }: AircraftAirspaceProps) {
+export function AircraftAirspace({ position, altimeter = null }: AircraftAirspaceProps) {
   const { isPending, isError } = useAirspace()
-  const zones = useZonesAt()(position)
+  const zones = useZonesAt(altimeter)(position)
 
   let answer: ReactNode
   if (isPending) answer = <span className="text-fg-muted">Checking…</span>
@@ -23,7 +25,9 @@ export function AircraftAirspace({ position }: AircraftAirspaceProps) {
     <div className="flex flex-col gap-2 border-t border-line pt-3.5">
       <FactList facts={[{ label: 'Airspace', value: answer }]} />
       <p className="m-0 text-xs text-fg-faint">
-        Approximate: aircraft report pressure altitude, which can differ from true altitude by a few hundred feet.
+        {altimeter
+          ? `MSL (QNH from ${altimeter.icao}).`
+          : 'Approximate: aircraft report pressure altitude, which can differ from true altitude by a few hundred feet.'}
       </p>
     </div>
   )

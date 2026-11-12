@@ -7,7 +7,6 @@ import { server } from '../../test/msw/server.ts'
 import { renderWithQuery } from '../../test/render.tsx'
 import { AircraftAirspace } from './AircraftAirspace.tsx'
 
-// Inside the Hayward Class D served by the default MSW handler (surface to just below 1,500 ft).
 const OVER_HAYWARD: LngLat = [-122.07, 37.66]
 
 const airborne = (feet: number) => ({ position: OVER_HAYWARD, altitudeM: feetToMetres(feet), onGround: false })
@@ -18,6 +17,15 @@ describe('AircraftAirspace', () => {
 
     expect(await screen.findByText('HWD Class D')).toBeInTheDocument()
     expect(screen.getByText(/Approximate: aircraft report pressure altitude/)).toBeInTheDocument()
+  })
+
+  it('names the QNH station when a correction is available', async () => {
+    renderWithQuery(
+      <AircraftAirspace position={airborne(1000)} altimeter={{ altimeterPa: 102_180, icao: 'KSFO' }} />,
+    )
+
+    expect(await screen.findByText('HWD Class D')).toBeInTheDocument()
+    expect(screen.getByText('MSL (QNH from KSFO).')).toBeInTheDocument()
   })
 
   it('says outside when the aircraft is above the ceiling', async () => {

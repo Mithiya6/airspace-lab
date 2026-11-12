@@ -18,7 +18,6 @@ const hole: LngLat[] = [
   [-122.32, 37.72],
   [-122.32, 37.68],
 ]
-// SFO's Class B surface area, simplified from the FAA layer.
 const sfoSurface: LngLat[] = [
   [-122.247, 37.565], [-122.257, 37.55], [-122.282, 37.561], [-122.372, 37.548], [-122.427, 37.603],
   [-122.426, 37.612], [-122.495, 37.641], [-122.496, 37.686], [-122.451, 37.719], [-122.401, 37.734],
@@ -59,7 +58,6 @@ describe('isInPolygon', () => {
 
   it('handles the concave real shape of the SFO surface area', () => {
     expect(isInPolygon(SFO_AIRPORT, [sfoSurface])).toBe(true)
-    // Oakland, across the bay: inside the shape's bounding box but outside the shape.
     expect(isInPolygon([-122.22, 37.72], [sfoSurface])).toBe(false)
   })
 })

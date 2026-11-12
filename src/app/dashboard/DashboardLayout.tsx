@@ -81,7 +81,10 @@ function Panel({
   return (
     <aside id={id} aria-label={title} onKeyDown={handleKeyDown} className={className}>
       <PanelHeader title={title} closeRef={closeRef} onClose={onClose} />
-      <div className={panelBody}>{content}</div>
+      {/* tabIndex so a tall panel body stays keyboard-scrollable (axe scrollable-region-focusable). */}
+      <div className={panelBody} tabIndex={0}>
+        {content}
+      </div>
     </aside>
   )
 }

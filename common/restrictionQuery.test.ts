@@ -6,7 +6,6 @@ import { feetToMetres, nauticalMilesToMetres } from './units.ts'
 
 const ORACLE_PARK: LngLat = [-122.3897, 37.7784]
 
-// FDC NOTAM 4/3621: 3 NM around the stadium, surface up to and including 3,000 ft AGL.
 const oraclePark: Restriction = {
   id: 'stadium-oracle',
   kind: 'stadium',
@@ -17,7 +16,6 @@ const oraclePark: Restriction = {
   geometry: { type: 'circle', center: ORACLE_PARK, radiusM: nauticalMilesToMetres(3) },
 }
 
-// R-2531 near Livermore as the FAA layer has it: surface up to but not including 4,000 ft MSL.
 const r2531: Restriction = {
   id: 'sua-r2531',
   kind: 'sua',
@@ -42,7 +40,6 @@ const r2531: Restriction = {
 }
 const INSIDE_R2531: LngLat = [-121.535, 37.663]
 
-// Beale AFB's TFR 6/2547: from 4,100 ft MSL up to FL180.
 const beale: Restriction = {
   id: 'tfr-6/2547-1759',
   kind: 'tfr',

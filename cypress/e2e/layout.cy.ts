@@ -1,4 +1,3 @@
-// jsdom has no layout, so widths can only be checked in a real browser.
 const PHONE_WIDTHS = [390, 320]
 
 PHONE_WIDTHS.forEach((width) => {
@@ -22,6 +21,18 @@ PHONE_WIDTHS.forEach((width) => {
     })
 
     it('does not scroll sideways', () => {
+      cy.document().then((doc) => {
+        expect(doc.documentElement.scrollWidth).to.be.at.most(width)
+      })
+    })
+
+    it('keeps the airport details sheet usable', () => {
+      cy.get('[role="combobox"]').type('SFO')
+      cy.contains('[role="option"]', 'SFO').click()
+      cy.get('#dashboard-end-panel')
+        .should('be.visible')
+        .and('contain.text', 'San Francisco Intl')
+        .and('contain.text', 'Latest METAR')
       cy.document().then((doc) => {
         expect(doc.documentElement.scrollWidth).to.be.at.most(width)
       })

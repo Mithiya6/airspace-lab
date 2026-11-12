@@ -6,7 +6,18 @@ const STORAGE_KEY = 'airspace-lab:layers'
 describe('useLayerVisibility', () => {
   beforeEach(() => {
     localStorage.clear()
-    useLayerVisibility.setState({ visible: { traffic: true, airspace: true, tfrs: true, restrictions: true, uasGrid: false } })
+    useLayerVisibility.setState({
+      visible: {
+        traffic: true,
+        airspace: true,
+        airports: true,
+        privateAirfields: false,
+        tfrs: true,
+        restrictions: true,
+        uasGrid: false,
+        ceilingEvidence: false,
+      },
+    })
   })
 
   it('shows traffic by default and can hide it', () => {
@@ -29,17 +40,31 @@ describe('useLayerVisibility', () => {
     expect(useLayerVisibility.getState().visible.traffic).toBe(false)
   })
 
-  it('shows layers added after a visitor saved, like airspace, TFRs and restrictions, by their defaults', async () => {
+  it('shows layers added after a visitor saved, like airports, by their defaults', async () => {
     localStorage.setItem(STORAGE_KEY, JSON.stringify({ state: { visible: { traffic: false } }, version: 1 }))
     await useLayerVisibility.persist.rehydrate()
 
     expect(useLayerVisibility.getState().visible).toEqual({
       traffic: false,
       airspace: true,
+      airports: true,
+      privateAirfields: false,
       tfrs: true,
       restrictions: true,
       uasGrid: false,
+      ceilingEvidence: false,
     })
+  })
+
+  it('keeps a saved private-airfields choice when reloading', async () => {
+    localStorage.setItem(
+      STORAGE_KEY,
+      JSON.stringify({ state: { visible: { traffic: true, privateAirfields: true } }, version: 1 }),
+    )
+    await useLayerVisibility.persist.rehydrate()
+
+    expect(useLayerVisibility.getState().visible.privateAirfields).toBe(true)
+    expect(useLayerVisibility.getState().visible.airports).toBe(true)
   })
 
   it('falls back to defaults when the saved data is broken', async () => {

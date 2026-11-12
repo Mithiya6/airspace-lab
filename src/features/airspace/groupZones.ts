@@ -1,7 +1,6 @@
 import type { AirspaceZone } from '@common/airspace.ts'
 import type { Bounds } from '@common/geo.ts'
 
-/** One airport's zones of one class, e.g. all 17 shelves of SFO Class B. */
 export type ZoneGroup = {
   key: string
   ident: string

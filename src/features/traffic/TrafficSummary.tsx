@@ -7,14 +7,10 @@ import { aircraftLabel, formatAltitude, formatClock } from './format.ts'
 import { useAircraftSelection } from './selectionStore.ts'
 import { useTraffic } from './useTraffic.ts'
 
-// A short list stays readable however busy the view; the map shows the rest.
 const MAX_WATCH = 5
 
 type TrafficSummaryProps = Readonly<{
-  // The visible map area; null means the whole region.
   view: Bounds | null
-  // Why an aircraft is worth watching beyond its height, e.g. "in OAK Class C". Passed in by the dashboard,
-  // so traffic never imports the airspace feature.
   reasonFor?: (aircraft: Aircraft) => string | null
 }>
 
@@ -37,8 +33,6 @@ export function TrafficSummary({ view, reasonFor }: TrafficSummaryProps) {
   if (isError && !data) return <p className="text-danger">Traffic unavailable</p>
 
   const inView = data.aircraft.filter((a) => isInView(a.position, view))
-  // Each aircraft lands in exactly one bucket, read from its own fields, so the three always add up to
-  // "In view". An airborne aircraft with no altitude is its own bucket, never counted as on the ground.
   const { onGround, airborne, noAltitude } = countByState(inView)
   const low = inView
     .filter((a) => altitudeBand(a) === 'low')
@@ -53,8 +47,6 @@ export function TrafficSummary({ view, reasonFor }: TrafficSummaryProps) {
 
   return (
     <div className="flex flex-col gap-4">
-      {/* Honest about the feed: ADS-B is manned traffic (drones under Part 107 don't broadcast it), and its
-          altitude is pressure altitude, close to sea level, not height above the ground. */}
       <div className="flex flex-col gap-1">
         <p className="text-fg-muted">
           <span className="font-semibold text-fg">{low.length}</span> aircraft below 1,000 ft MSL

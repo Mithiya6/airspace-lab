@@ -6,13 +6,10 @@ import { z } from 'zod'
 import { PolygonGeometry, polygonsOf } from '../arcgis.ts'
 import { UpstreamError } from '../errors.ts'
 
-// Unlike the chart layers, nothing here is dropped quietly: a skipped TFR would read as "no TFR here", so
-// anything unexpected fails the whole answer and the app says "TFRs unavailable".
 function unexpected(what: string): never {
   throw new UpstreamError(`FAA TFR feed: ${what}`)
 }
 
-// "6/2547-1-FDC-F" → "6/2547". A NOTAM with several areas is listed once per area.
 const NOTAM_KEY = /^(\d\/\d{4})-/
 
 export const RawTfrList = z.object({
@@ -28,10 +25,6 @@ function boundsOverlap([[west, south], [east, north]]: Bounds, positions: readon
   return Math.min(...lngs) <= east && Math.max(...lngs) >= west && Math.min(...lats) <= north && Math.max(...lats) >= south
 }
 
-/**
- * The NOTAM numbers of every TFR whose outline's bounding box touches the bounds. A box test can include a
- * TFR that only comes near; the detail outline decides the rest, so nothing nearby is missed.
- */
 export function tfrIdsIn(list: unknown, bounds: Bounds): string[] {
   const parsed = RawTfrList.safeParse(list)
   if (!parsed.success) unexpected('the list has an unexpected shape')
@@ -41,7 +34,6 @@ export function tfrIdsIn(list: unknown, bounds: Bounds): string[] {
   return [...new Set(ids)].sort()
 }
 
-// The detail file is AIXM-like XML. Tags that can repeat are always arrays, so one area and five look alike.
 const REPEATED_TAGS = new Set(['TFRAreaGroup', 'Avx', 'ScheduleGroup'])
 const xml = new XMLParser({ ignoreAttributes: true, parseTagValue: false, isArray: (tag) => REPEATED_TAGS.has(tag) })
 
@@ -76,7 +68,6 @@ const RawTfrDetail = z.object({
     Group: z.object({
       Add: z.object({
         Not: z.object({
-          // Missing on permanent TFRs, e.g. 4/3635 (Disneyland), whose NOTAM ends "1410271500-PERM".
           dateEffective: Text.optional(),
           dateExpire: Text.optional(),
           AffLocGroup: z.object({ txtNameCity: Text.optional() }).optional(),
@@ -90,7 +81,6 @@ const RawTfrDetail = z.object({
 type RawArea = z.infer<typeof RawArea>['aseTFRArea']
 type Height = { reference: 'AGL' | 'MSL' | 'STD'; altitudeM: number }
 
-// HEI is height above the ground (AGL); ALT is altitude, in feet above sea level or as a flight level.
 function toHeight(code: string, value: string, unit: string): Height {
   if (!/^\d{1,5}$/.test(value)) unexpected(`height "${value}"`)
   const n = Number(value)
@@ -112,8 +102,6 @@ function toCeiling(area: RawArea): Restriction['ceiling'] {
   return unexpected(`ceiling inclusion "${area.codeExclVerUpper}"`)
 }
 
-// Times are UTC without a zone, e.g. "2027-03-14T09:59:00". The NOTAM text confirms it ("UNTIL 2703140959
-// UTC (0159 LOCAL)"); codeTimeZone is only the zone the FAA shows times in.
 const LOCAL_DATE_TIME = /^\d{4}-\d{2}-\d{2}T(\d{2}:\d{2}):\d{2}$/
 
 function toUtc(value: string | undefined): string | null {
@@ -127,7 +115,6 @@ function toTimeOfDay(value: string | undefined): string {
 
 type NotamDates = { dateEffective?: string | undefined; dateExpire?: string | undefined }
 
-// Each schedule group is one period; "time separate" ones apply only between the same hours every day.
 function toSchedule(area: RawArea, notam: NotamDates): Restriction['schedule'] {
   const groups = area.ScheduleGroup ?? []
   const periods = groups.map((group) => ({
@@ -139,7 +126,6 @@ function toSchedule(area: RawArea, notam: NotamDates): Restriction['schedule'] {
   return { type: 'window', periods: [{ from: toUtc(notam.dateEffective), to: toUtc(notam.dateExpire), daily: null }] }
 }
 
-// "39.30098401N", "121.4375W" → signed decimal degrees.
 function toDegrees(value: string, positive: string, negative: string): number {
   const match = /^(\d{1,3}(?:\.\d+)?)([A-Z])$/.exec(value)
   if (!match || (match[2] !== positive && match[2] !== negative)) return unexpected(`coordinate "${value}"`)
@@ -160,7 +146,6 @@ function toName(city: string | undefined, area: RawArea, areaCount: number, nota
   return name.length > 120 ? `${name.slice(0, 119)}…` : name
 }
 
-/** One restriction per area of the NOTAM, each with its own outline, limits and periods. */
 export function toTfrRestrictions(notamId: string, detailXml: string): Restriction[] {
   let tree: unknown
   try {

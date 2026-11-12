@@ -4,7 +4,6 @@ import { circleRing } from './geometry.ts'
 
 const ORACLE_PARK: LngLat = [-122.3897, 37.7784]
 
-// Haversine, independent of the flat-Earth step inside circleRing.
 function distanceM([lng1, lat1]: LngLat, [lng2, lat2]: LngLat): number {
   const rad = Math.PI / 180
   const a =

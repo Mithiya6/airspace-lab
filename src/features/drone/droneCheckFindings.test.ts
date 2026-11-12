@@ -10,7 +10,6 @@ import { findingText } from './findingText.ts'
 const SFO_RUNWAYS: LngLat = [-122.371, 37.62]
 const MOUNT_DIABLO: LngLat = [-121.9142, 37.8817]
 
-// The real 0 ft cell over SFO's runways, and a 400 ft cell placed over Mount Diablo for the AGL test.
 const sfoCell: UasCell = { southWest: [-122.37502, 37.61667], ceilingAglM: 0 }
 const diabloCell: UasCell = { southWest: [-121.91667, 37.875], ceilingAglM: feetToMetres(400) }
 
@@ -38,7 +37,6 @@ function zone(id: string, centre: LngLat, floor: AirspaceZone['floor'], ceilingF
 }
 
 const sfoSurface = zone('sfo-surface', SFO_RUNWAYS, { altitudeM: 0, reference: 'SFC' }, 10_000)
-// A shelf over the mountain from 4,000 ft MSL: 300 ft above the 3,847 ft summit is inside it, 100 ft is not.
 const diabloShelf = zone('dia-4000', MOUNT_DIABLO, { altitudeM: feetToMetres(4000), reference: 'MSL' }, 10_000)
 
 const cells = [sfoCell, diabloCell]
@@ -145,7 +143,6 @@ describe('droneCheck', () => {
 
 const ORACLE_PARK: LngLat = [-122.3897, 37.7784]
 
-// FDC NOTAM 4/3621 around Oracle Park: surface up to and including 3,000 ft AGL, 3 NM, during events.
 const oraclePark: Restriction = {
   id: 'stadium-oracle',
   kind: 'stadium',
@@ -156,8 +153,6 @@ const oraclePark: Restriction = {
   geometry: { type: 'circle', center: ORACLE_PARK, radiusM: nauticalMilesToMetres(3) },
 }
 
-// The same small square over Oracle Park with two real TFR limit styles: 4/3635's HEI (AGL) and 6/4140's
-// surface to 10,000 ft MSL, which needs the ground height. Periods are those TFRs' real ones.
 const tfrAgl: Restriction = {
   id: 'tfr-4/3635-820',
   kind: 'tfr',

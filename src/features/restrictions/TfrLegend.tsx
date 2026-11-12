@@ -4,7 +4,6 @@ import { useTfrs } from './useRestrictions.ts'
 
 const time = new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit' })
 
-// The same 45° lines as the map, at the swatch's size.
 const HATCH = `repeating-linear-gradient(-45deg, ${RESTRICTION_HEX} 0 1.5px, transparent 1.5px 5px)`
 
 export function TfrLegend() {
@@ -15,7 +14,6 @@ export function TfrLegend() {
   if (isPending) {
     status = 'Checking for TFRs…'
   } else if (isError) {
-    // Never "no TFRs": a failed feed is not an empty list.
     status = 'TFRs unavailable. Check the FAA before flying.'
   } else if (count === 0) {
     status = `No TFRs published for ${activeRegion.name}.`

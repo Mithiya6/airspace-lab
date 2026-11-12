@@ -70,7 +70,6 @@ function serviceOf(url: string): Service {
   throw new Error(`unexpected url ${url}`)
 }
 
-/** Answers each layer with its body, unless an override replaces that layer's response. */
 function fakeFetch(override: Partial<Record<Service, () => Response | Promise<Response>>> = {}) {
   return vi.fn<typeof fetch>(async (input) => {
     const service = serviceOf(String(input))

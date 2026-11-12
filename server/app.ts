@@ -1,55 +1,58 @@
 import { Hono } from 'hono'
 import { secureHeaders } from 'hono/secure-headers'
+import { CeilingEvidence, EVIDENCE_WINDOW_MS, type EvidenceAggregate } from '@common/ceilingEvidence.ts'
 import type { ApiError } from '@common/error.ts'
 import { isInBounds } from '@common/geo.ts'
 import type { HealthResponse } from '@common/health.ts'
 import { REGION_IDS, REGIONS } from '@common/regions.ts'
 import { z } from 'zod'
+import type { EvidenceStore } from './evidence/types.ts'
+import type { AirportProvider } from './providers/AirportProvider.ts'
 import type { AirspaceProvider } from './providers/AirspaceProvider.ts'
 import type { ElevationProvider } from './providers/ElevationProvider.ts'
 import { UpstreamError } from './providers/errors.ts'
 import type { RestrictionProvider } from './providers/RestrictionProvider.ts'
 import type { TrafficProvider } from './providers/TrafficProvider.ts'
 import type { UasGridProvider } from './providers/UasGridProvider.ts'
+import type { WeatherProvider } from './providers/WeatherProvider.ts'
 import { sharedCacheMiddleware, type CachePolicy, type SharedCache } from './sharedCache.ts'
 
 type AppDeps = {
   trafficProvider: TrafficProvider
+  airportProvider: AirportProvider
+  weatherProvider: WeatherProvider
   airspaceProvider: AirspaceProvider
   uasGridProvider: UasGridProvider
   elevationProvider: ElevationProvider
   restrictionProvider: RestrictionProvider
   tfrProvider: RestrictionProvider
-  /** Resolves false when this client is over its limit. Without one, nothing is limited (local dev). */
+  evidenceStore: EvidenceStore
   rateLimit?: (key: string) => Promise<boolean>
-  /** Shared across server instances. Without one, each instance relies on its own memory (local dev). */
   sharedCache?: SharedCache
 }
 
 const HOUR_MS = 60 * 60 * 1000
 const CHART_POLICY: CachePolicy = { freshMs: 24 * HOUR_MS, staleMs: 7 * 24 * HOUR_MS }
-// Shared cache policies by route. A TFR list is never served stale: "TFRs unavailable" beats an old list.
-// Traffic is not here: it changes every few seconds.
+// A stale METAR is still usable because each observation carries its own time.
+const WEATHER_POLICY: CachePolicy = { freshMs: 5 * 60 * 1000, staleMs: 30 * 60 * 1000 }
 const SHARED_CACHE_POLICIES: Record<string, CachePolicy> = {
+  '/api/airports': CHART_POLICY,
+  '/api/weather': WEATHER_POLICY,
   '/api/airspace': CHART_POLICY,
   '/api/uas-grid': CHART_POLICY,
   '/api/restrictions': CHART_POLICY,
   '/api/tfrs': { freshMs: 10 * 60 * 1000, staleMs: 0 },
+  '/api/ceiling-evidence': { freshMs: 15 * 60 * 1000, staleMs: HOUR_MS },
 }
 
 const RETRY_AFTER_SECONDS = 60
-// Airspace, the drone grid and the charted restrictions change in cycles of weeks, so the browser can keep
-// them for an hour.
 const CHART_CACHE_CONTROL = 'public, max-age=3600'
-// Terrain does not change; a day keeps repeat clicks off the slow upstream entirely.
+const WEATHER_CACHE_CONTROL = 'public, max-age=120'
 const ELEVATION_CACHE_CONTROL = 'public, max-age=86400'
-// TFRs appear at short notice; with the server's 15 min cache, a new one shows within about 20 min.
 const TFR_CACHE_CONTROL = 'public, max-age=300'
 
-// A known region id, not a free bbox, so a client can never ask for the whole world.
 const RegionQuery = z.object({ region: z.enum(REGION_IDS) })
 
-// A point, but only inside the named region's bounds: the same rule, for a single position.
 const PointQuery = RegionQuery.extend({ lng: z.coerce.number(), lat: z.coerce.number() }).refine(
   ({ region, lng, lat }) => isInBounds([lng, lat], REGIONS[region].dataBounds),
 )
@@ -64,22 +67,23 @@ const invalidPoint: ApiError = {
 
 export function createApp({
   trafficProvider,
+  airportProvider,
+  weatherProvider,
   airspaceProvider,
   uasGridProvider,
   elevationProvider,
   restrictionProvider,
   tfrProvider,
+  evidenceStore,
   rateLimit,
   sharedCache,
 }: AppDeps) {
   const app = new Hono().basePath('/api')
 
-  // The API only returns JSON, so its CSP can forbid everything.
   app.use(secureHeaders({ contentSecurityPolicy: { defaultSrc: ["'none'"], frameAncestors: ["'none'"] } }))
 
   if (rateLimit) {
     app.use(async (c, next) => {
-      // There are no user accounts, so the client IP is the only key. Cloudflare sets this header.
       const key = c.req.header('cf-connecting-ip') ?? 'unknown'
       if (await rateLimit(key)) return next()
       const body: ApiError = { error: { code: 'rate_limited', message: 'Too many requests, try again shortly' } }
@@ -99,6 +103,22 @@ export function createApp({
     const query = RegionQuery.safeParse(c.req.query())
     if (!query.success) return c.json(invalidRegion, 400)
     return c.json(await trafficProvider.getSnapshot(REGIONS[query.data.region].dataBounds))
+  })
+
+  app.get('/airports', async (c) => {
+    const query = RegionQuery.safeParse(c.req.query())
+    if (!query.success) return c.json(invalidRegion, 400)
+    const snapshot = await airportProvider.getAirports(REGIONS[query.data.region].dataBounds)
+    c.header('Cache-Control', CHART_CACHE_CONTROL)
+    return c.json(snapshot)
+  })
+
+  app.get('/weather', async (c) => {
+    const query = RegionQuery.safeParse(c.req.query())
+    if (!query.success) return c.json(invalidRegion, 400)
+    const snapshot = await weatherProvider.getWeather(REGIONS[query.data.region].dataBounds)
+    c.header('Cache-Control', WEATHER_CACHE_CONTROL)
+    return c.json(snapshot)
   })
 
   app.get('/airspace', async (c) => {
@@ -125,13 +145,34 @@ export function createApp({
     return c.json(snapshot)
   })
 
-  // Its own route, so a TFR feed failure is a failed request ("TFRs unavailable"), never an empty list.
   app.get('/tfrs', async (c) => {
     const query = RegionQuery.safeParse(c.req.query())
     if (!query.success) return c.json(invalidRegion, 400)
     const snapshot = await tfrProvider.getRestrictions(REGIONS[query.data.region].dataBounds)
     c.header('Cache-Control', TFR_CACHE_CONTROL)
     return c.json(snapshot)
+  })
+
+  app.get('/ceiling-evidence', async (c) => {
+    const query = RegionQuery.safeParse(c.req.query())
+    if (!query.success) return c.json(invalidRegion, 400)
+    const windowEnd = Date.now()
+    const windowStart = windowEnd - EVIDENCE_WINDOW_MS
+    let aggregate: EvidenceAggregate
+    try {
+      aggregate = await evidenceStore.aggregate(windowStart, windowEnd)
+    } catch (cause) {
+      throw new UpstreamError('evidence store unavailable', { cause })
+    }
+    const body = CeilingEvidence.parse({
+      region: query.data.region,
+      windowStart,
+      windowEnd,
+      minutesExpected: EVIDENCE_WINDOW_MS / 60_000,
+      minutesCollected: aggregate.minutesCollected,
+      cells: aggregate.cells,
+    })
+    return c.json(body)
   })
 
   app.get('/elevation', async (c) => {

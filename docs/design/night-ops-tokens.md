@@ -75,6 +75,8 @@ Keep these in **one TypeScript module** (e.g. `src/map/palette.ts`), exported as
 | `classB` | `#60a5fa` | 6.8:1 | Class B outline; fill at 6 % alpha |
 | `classCD` | `#e879f9` | 7.0:1 | Class C / D outline; fill at 5 % alpha |
 | `tfr` | `#f87171` | 6.3:1 | TFR outline + hatched fill |
+| `airport` | `#e2e8f0` | 13.4:1 | Airport / heliport / seaplane dots (filled for airports, ring for heliports) |
+| `airportLabel` | `#f8fafc` | 15.1:1 | Ident labels when zoomed in |
 | `selection` | `#38bdf8` | 8.1:1 | Selected aircraft (drawn larger, in cyan) and other selected features — stands apart from yellow aircraft |
 | `uasCeiling0` | `#f87171` @ 20 % | — | UAS grid cell, 0 ft |
 | `uasCeiling100` | `#fbbf24` @ 14 % | — | UAS grid cell, 100 ft |
@@ -177,8 +179,9 @@ Based on the Daylight direction. Ratios calculated the same way.
 Switch knob in light: white on both tracks (on: 5.9:1, off: 4.8:1) — the dark-knob rule is Night-only.
 
 **Map palette, light** (on land `#eef1ea`): aircraft `#0f172a` (15.7:1), halo `#ffffff`, classB `#1d4ed8`
-(5.9:1), classCD `#a21caf` (5.5:1), tfr `#dc2626` (4.2:1), selection `#c2410c` (4.5:1 — `#ea580c` was only
-3.1:1), uasLabel `#78350f` (8.0:1). The basemap switches to a light style (e.g. OpenFreeMap `positron`).
+(5.9:1), classCD `#a21caf` (5.5:1), tfr `#dc2626` (4.2:1), airport `#334155` (7.4:1), airportLabel `#0f172a`
+(15.7:1), selection `#c2410c` (4.5:1 — `#ea580c` was only 3.1:1), uasLabel `#78350f` (8.0:1). The basemap
+switches to a light style (e.g. OpenFreeMap `positron`).
 
 ## 8. Theme switching rules
 

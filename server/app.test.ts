@@ -1,29 +1,39 @@
 import { TrafficSnapshot } from '@common/aircraft.ts'
+import { AirportSnapshot } from '@common/airports.ts'
 import { AirspaceSnapshot } from '@common/airspace.ts'
+import { CeilingEvidence, EVIDENCE_WINDOW_MS } from '@common/ceilingEvidence.ts'
 import { GroundElevation } from '@common/elevation.ts'
 import { RestrictionSnapshot } from '@common/restrictions.ts'
 import { UasGrid } from '@common/uas.ts'
+import { WeatherSnapshot } from '@common/weather.ts'
 import { ApiError } from '@common/error.ts'
+import type { LngLat } from '@common/geo.ts'
 import { HealthResponse } from '@common/health.ts'
 import { describe, expect, it, vi } from 'vitest'
 import { createApp } from './app.ts'
+import { memoryStore } from './evidence/memoryStore.ts'
 import type { AirspaceProvider } from './providers/AirspaceProvider.ts'
 import { UpstreamError } from './providers/errors.ts'
+import { fixtureAirportProvider } from './providers/fixture/airports.ts'
 import { fixtureAirspaceProvider } from './providers/fixture/airspace.ts'
 import { fixtureTrafficProvider } from './providers/fixture/index.ts'
 import { fixtureElevationProvider } from './providers/fixture/elevation.ts'
 import { fixtureRestrictionProvider } from './providers/fixture/restrictions.ts'
 import { fixtureTfrProvider } from './providers/fixture/tfrs.ts'
 import { fixtureUasGridProvider } from './providers/fixture/uas.ts'
+import { fixtureWeatherProvider } from './providers/fixture/weather.ts'
 import type { TrafficProvider } from './providers/TrafficProvider.ts'
 
 const fixtures = {
   trafficProvider: fixtureTrafficProvider,
+  airportProvider: fixtureAirportProvider,
+  weatherProvider: fixtureWeatherProvider,
   airspaceProvider: fixtureAirspaceProvider,
   uasGridProvider: fixtureUasGridProvider,
   elevationProvider: fixtureElevationProvider,
   restrictionProvider: fixtureRestrictionProvider,
   tfrProvider: fixtureTfrProvider,
+  evidenceStore: memoryStore(),
 }
 const app = createApp(fixtures)
 
@@ -68,6 +78,53 @@ describe('BFF', () => {
     expect(res.status).toBe(200)
     expect(res.headers.get('cache-control')).toBe('public, max-age=3600')
     expect(parsed.success && parsed.data.zones.length).toBeGreaterThan(0)
+  })
+
+  it('GET /api/airports returns the fixture airports the browser may cache for an hour', async () => {
+    const res = await app.request('/api/airports?region=sfbay')
+    const parsed = AirportSnapshot.safeParse(await res.json())
+
+    expect(res.status).toBe(200)
+    expect(res.headers.get('cache-control')).toBe('public, max-age=3600')
+    expect(parsed.success && parsed.data.airports.map((airport) => airport.ident)).toEqual(['SFO', 'OAK', 'SJC', 'HAF', 'JMC'])
+  })
+
+  it('GET /api/weather returns the fixture METARs the browser may cache for two minutes', async () => {
+    const res = await app.request('/api/weather?region=sfbay')
+    const parsed = WeatherSnapshot.safeParse(await res.json())
+
+    expect(res.status).toBe(200)
+    expect(res.headers.get('cache-control')).toBe('public, max-age=120')
+    expect(parsed.success && parsed.data.metars.map((metar) => metar.icao)).toEqual(['KSFO', 'KOAK', 'KSJC', 'KHAF', 'KPAO', 'KHIO'])
+  })
+
+  it('GET /api/weather asks the provider for the region’s bounds', async () => {
+    const getWeather = vi.fn(fixtureWeatherProvider.getWeather)
+    await createApp({ ...fixtures, weatherProvider: { getWeather } }).request('/api/weather?region=sfbay')
+
+    expect(getWeather).toHaveBeenCalledWith([
+      [-123.2, 36.9],
+      [-121.4, 38.4],
+    ])
+  })
+
+  it('a weather upstream failure is a 502 without the cache header', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    const failing = createApp({ ...fixtures, weatherProvider: { getWeather: () => Promise.reject(new UpstreamError('down')) } })
+    const res = await failing.request('/api/weather?region=sfbay')
+
+    expect(res.status).toBe(502)
+    expect(res.headers.get('cache-control')).toBeNull()
+    expect(ApiError.parse(await res.json()).error.code).toBe('upstream_unavailable')
+  })
+
+  it('an airports upstream failure is a 502 without the cache header', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    const failing = createApp({ ...fixtures, airportProvider: { getAirports: () => Promise.reject(new UpstreamError('down')) } })
+    const res = await failing.request('/api/airports?region=sfbay')
+
+    expect(res.status).toBe(502)
+    expect(res.headers.get('cache-control')).toBeNull()
   })
 
   it('GET /api/airspace asks the provider for the region’s bounds', async () => {
@@ -173,7 +230,70 @@ describe('BFF', () => {
     expect(ApiError.parse(await res.json()).error.code).toBe('invalid_query')
   })
 
-  it.each(['/api/traffic', '/api/traffic?region=mars', '/api/airspace', '/api/airspace?region=mars', '/api/uas-grid?region=mars', '/api/restrictions?region=mars'])('%s is a 400 invalid_query', async (path) => {
+  it('GET /api/ceiling-evidence matches the contract for the last 24 hours', async () => {
+    const before = Date.now()
+    const res = await app.request('/api/ceiling-evidence?region=sfbay')
+    const after = Date.now()
+    const parsed = CeilingEvidence.safeParse(await res.json())
+
+    expect(res.status).toBe(200)
+    expect(parsed.success).toBe(true)
+    if (!parsed.success) return
+    expect(parsed.data.region).toBe('sfbay')
+    expect(parsed.data.minutesExpected).toBe(EVIDENCE_WINDOW_MS / 60_000)
+    expect(parsed.data.minutesCollected).toBe(0)
+    expect(parsed.data.cells).toEqual([])
+    expect(parsed.data.windowEnd - parsed.data.windowStart).toBe(EVIDENCE_WINDOW_MS)
+    expect(parsed.data.windowEnd).toBeGreaterThanOrEqual(before)
+    expect(parsed.data.windowEnd).toBeLessThanOrEqual(after)
+  })
+
+  it('GET /api/ceiling-evidence reports successful minutes and the low passes inside them', async () => {
+    const evidenceStore = memoryStore()
+    const corner: LngLat = [-122.25835, 37.50834]
+    const inside: LngLat = [-122.25418226, 37.51250615]
+    const observedAt = Date.now() - 60_000
+    await evidenceStore.upsertCells([{ southWest: corner, ceilingAglM: 100, groundMslM: 10 }])
+    await evidenceStore.saveRun(
+      { runAt: observedAt, ok: true, aircraft: 1, stored: 1, error: null },
+      [{ observedAt, icao24: 'abc123', position: inside, altitudeM: 200 }],
+    )
+    await evidenceStore.saveRun(
+      { runAt: observedAt - 60_000, ok: false, aircraft: 0, stored: 0, error: 'traffic fetch failed' },
+      [],
+    )
+
+    const res = await createApp({ ...fixtures, evidenceStore }).request('/api/ceiling-evidence?region=sfbay')
+    const parsed = CeilingEvidence.safeParse(await res.json())
+
+    expect(res.status).toBe(200)
+    expect(parsed.success).toBe(true)
+    if (!parsed.success) return
+    expect(parsed.data.minutesExpected).toBe(24 * 60)
+    expect(parsed.data.minutesCollected).toBe(1)
+    expect(parsed.data.cells).toHaveLength(1)
+    expect(parsed.data.cells[0]).toMatchObject({
+      southWest: corner,
+      ceilingAglM: 100,
+      passes: 1,
+      aircraft: 1,
+      lowestAglM: 190,
+    })
+  })
+
+  it('a ceiling-evidence store failure is a 502 upstream_unavailable', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    const evidenceStore = {
+      ...memoryStore(),
+      aggregate: () => Promise.reject(new Error('D1 is down')),
+    }
+    const res = await createApp({ ...fixtures, evidenceStore }).request('/api/ceiling-evidence?region=sfbay')
+
+    expect(res.status).toBe(502)
+    expect(ApiError.parse(await res.json()).error.code).toBe('upstream_unavailable')
+  })
+
+  it.each(['/api/traffic', '/api/traffic?region=mars', '/api/airports', '/api/airports?region=mars', '/api/weather', '/api/weather?region=mars', '/api/airspace', '/api/airspace?region=mars', '/api/uas-grid?region=mars', '/api/restrictions?region=mars', '/api/ceiling-evidence', '/api/ceiling-evidence?region=mars'])('%s is a 400 invalid_query', async (path) => {
     const res = await app.request(path)
 
     expect(res.status).toBe(400)

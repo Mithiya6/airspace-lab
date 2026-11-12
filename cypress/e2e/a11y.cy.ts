@@ -68,8 +68,6 @@ VIEWPORTS.forEach(({ name, width, height }) => {
     it('search results', () => {
       searchAircraft().should('be.visible')
       cy.injectAxe()
-      // React Aria portals the popup to <body>, outside any landmark, which trips the best-practice `region`
-      // rule. Focus stays in the combobox, which points at the popup, so only that one rule is relaxed.
       cy.checkA11y(
         undefined,
         { runOnly: { type: 'tag', values: RULES }, rules: { region: { enabled: false } } },
@@ -80,6 +78,21 @@ VIEWPORTS.forEach(({ name, width, height }) => {
     it('selected aircraft', () => {
       searchAircraft().click()
       cy.get('#dashboard-end-panel').should('contain.text', 'UPS948')
+      scan()
+    })
+
+    it('airports layer and selected airport details', () => {
+      openPanel('Layers')
+      cy.get('#dashboard-start-panel')
+        .contains('button[role="switch"]', 'Airports')
+        .should('have.attr', 'aria-checked', 'true')
+      cy.get('#dashboard-start-panel').should('contain.text', 'FAA airfields in the region')
+
+      cy.get('[role="combobox"]').type('SFO')
+      cy.contains('[role="option"]', 'SFO').click()
+      cy.get('#dashboard-end-panel').should('contain.text', 'San Francisco Intl')
+      cy.get('#dashboard-end-panel').should('contain.text', 'Latest METAR')
+      cy.get('#dashboard-end-panel').should('contain.text', 'KSFO')
       scan()
     })
 
@@ -99,9 +112,15 @@ VIEWPORTS.forEach(({ name, width, height }) => {
 
     it('drone check with manned traffic nearby', () => {
       openPanel('Airspace')
-      // Next to the fixture's low UPS948 near Oakland.
       checkPoint('37.7050', '-122.2100')
       cy.get('#dashboard-end-panel').should('contain.text', 'UPS948')
+      scan()
+    })
+
+    it('drone check with ceiling evidence', () => {
+      openPanel('Airspace')
+      checkPoint('37.51250615', '-122.25418226')
+      cy.get('#dashboard-end-panel').should('contain.text', 'low passes by')
       scan()
     })
   })

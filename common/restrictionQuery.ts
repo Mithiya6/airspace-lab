@@ -6,18 +6,12 @@ export function isOverPoint({ geometry }: Restriction, point: LngLat): boolean {
   return geometry.type === 'circle' ? distanceM(geometry.center, point) <= geometry.radiusM : isInPolygon(point, geometry.polygon)
 }
 
-/** Whether a height is within a restriction's limits. "unknown" when a limit needs a ground height we lack. */
 export type VerticalFit = 'inside' | 'outside' | 'unknown'
 
 type Height = Readonly<{ heightAglM: number; groundMslM: number | null }>
 type Limit = { reference: 'AGL' | 'MSL' | 'STD'; altitudeM: number }
 type Step = 'yes' | 'no' | 'unknown'
 
-/**
- * The drone's height in the same system as this limit. AGL is the slider. MSL needs the ground.
- * STD is a flight level; at drone heights it is far above, so treating it as MSL does not change the
- * answer — it only matters that we refuse to guess without the ground.
- */
 function droneHeightFor(limit: Limit, { heightAglM, groundMslM }: Height): number | null {
   if (limit.reference === 'AGL') return heightAglM
   return groundMslM === null ? null : groundMslM + heightAglM
@@ -41,7 +35,6 @@ function isBelowCeiling(ceiling: Restriction['ceiling'], height: Height): Step {
 export function verticalFit({ floor, ceiling }: Restriction, height: Height): VerticalFit {
   const aboveFloor = isAboveFloor(floor, height)
   const belowCeiling = isBelowCeiling(ceiling, height)
-  // One known "no" is enough to be outside. Otherwise any unknown step makes the whole answer unknown.
   if (aboveFloor === 'no' || belowCeiling === 'no') return 'outside'
   if (aboveFloor === 'unknown' || belowCeiling === 'unknown') return 'unknown'
   return 'inside'
@@ -49,7 +42,6 @@ export function verticalFit({ floor, ceiling }: Restriction, height: Height): Ve
 
 const KIND_ORDER: Record<Restriction['kind'], number> = { tfr: 0, stadium: 1, security: 2, sua: 3 }
 
-/** Restrictions over the point that contain the height, or might (unknown); TFRs first. */
 export function restrictionsAt(
   restrictions: readonly Restriction[],
   point: LngLat,

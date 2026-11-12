@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest'
 import { aglToMsl, cellAt, UAS_CELL_DEG, UasCell, UasGrid } from './uas.ts'
 import { feetToMetres } from './units.ts'
 
-// Two neighbouring cells as the FAA layer has them near San Carlos: a 50 ft ceiling and a 0 ft one.
 const fiftyFeet: UasCell = { southWest: [-122.25835, 37.50834], ceilingAglM: feetToMetres(50) }
 const zeroFeet: UasCell = { southWest: [-122.25002, 37.50834], ceilingAglM: 0 }
 
@@ -45,7 +44,6 @@ describe('cellAt', () => {
 
 describe('aglToMsl', () => {
   it('stands a drone height on the ground under it', () => {
-    // 300 ft above Mount Diablo's 3,847 ft summit.
     expect(aglToMsl(feetToMetres(300), feetToMetres(3847))).toBeCloseTo(feetToMetres(4147))
   })
 })

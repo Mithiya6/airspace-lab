@@ -5,7 +5,6 @@ import { apiFetch } from './client.ts'
 
 export const elevationKeys = {
   all: ['elevation'] as const,
-  // Keyed by the rounded point, like the server cache, so nearby clicks share one answer here too.
   point: (region: RegionId, [lng, lat]: LngLat) =>
     [...elevationKeys.all, region, roundToElevationGrid(lng), roundToElevationGrid(lat)] as const,
 }

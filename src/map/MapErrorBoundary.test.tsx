@@ -22,7 +22,6 @@ describe('MapErrorBoundary', () => {
   })
 
   it('shows an accessible fallback instead of crashing when the map throws', () => {
-    // React logs caught render errors; keep the test output clean.
     vi.spyOn(console, 'error').mockImplementation(() => {})
 
     render(

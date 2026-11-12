@@ -1,10 +1,15 @@
 import type { MapLibreMap } from 'maplibre-gl'
 import { useEffect, useEffectEvent, useMemo, useRef, useState } from 'react'
+import { useAirportSelection } from '../../features/airports/airportSelectionStore.ts'
+import { createAirportLayers } from '../../features/airports/map.ts'
+import { useAirports } from '../../features/airports/useAirports.ts'
 import { createAirspaceLayers } from '../../features/airspace/airspaceLayers.ts'
 import { useAirspace, useZoneSelection } from '../../features/airspace/index.ts'
 import { createHereMarker } from '../../features/drone/hereMarker.ts'
 import { useUasGrid } from '../../features/drone/index.ts'
 import { createUasGridLayers } from '../../features/drone/uasGridLayers.ts'
+import { createEvidenceLayers } from '../../features/evidence/evidenceLayers.ts'
+import { useCeilingEvidence } from '../../features/evidence/useCeilingEvidence.ts'
 import { useRestrictions, useTfrs } from '../../features/restrictions/index.ts'
 import { createRestrictionLayers } from '../../features/restrictions/restrictionLayers.ts'
 import { createAircraftLayers, type AircraftHover } from '../../features/traffic/aircraftLayers.ts'
@@ -17,12 +22,15 @@ import { useMapView } from './mapViewStore.ts'
 
 const DARK_STYLE_URL = 'https://tiles.openfreemap.org/styles/dark'
 const FOCUS_ZOOM = 9
+const AIRPORT_FOCUS_ZOOM = 11
 
 export default function DashboardMapCanvas() {
   const { data } = useTraffic()
   const { data: airspace } = useAirspace()
   const selectedId = useAircraftSelection((s) => s.selectedId)
   const select = useAircraftSelection((s) => s.select)
+  const selectedAirportId = useAirportSelection((s) => s.selectedId)
+  const selectAirport = useAirportSelection((s) => s.select)
   const selectedZoneId = useZoneSelection((s) => s.selectedId)
   const selectZone = useZoneSelection((s) => s.select)
   const selectZoneAt = useZoneSelection((s) => s.selectAt)
@@ -31,12 +39,19 @@ export default function DashboardMapCanvas() {
   const checking = useDroneCheckMode((s) => s.active)
   const showTraffic = useLayerVisibility((s) => s.visible.traffic)
   const showAirspace = useLayerVisibility((s) => s.visible.airspace)
+  const showAirports = useLayerVisibility((s) => s.visible.airports)
+  const showPrivateAirfields = useLayerVisibility((s) => s.visible.privateAirfields)
   const showUasGrid = useLayerVisibility((s) => s.visible.uasGrid)
   const { data: uasGrid } = useUasGrid({ enabled: showUasGrid })
+  const showEvidence = useLayerVisibility((s) => s.visible.ceilingEvidence)
+  const { data: evidence } = useCeilingEvidence({ enabled: showEvidence })
   const showTfrs = useLayerVisibility((s) => s.visible.tfrs)
   const showRestrictions = useLayerVisibility((s) => s.visible.restrictions)
   const { data: tfrs } = useTfrs({ enabled: showTfrs })
   const { data: restrictions } = useRestrictions({ enabled: showRestrictions })
+  const { data: airportSnapshot } = useAirports({
+    enabled: showAirports || showPrivateAirfields || selectedAirportId !== null,
+  })
   const view = useMapView((s) => s.bounds)
   const widthPx = useMapView((s) => s.widthPx)
   const setView = useMapView((s) => s.setView)
@@ -49,6 +64,10 @@ export default function DashboardMapCanvas() {
         ? createUasGridLayers(uasGrid?.cells ?? [], view, widthPx)
         : [],
     [showUasGrid, uasGrid, view, widthPx],
+  )
+  const evidenceLayers = useMemo(
+    () => (showEvidence ? createEvidenceLayers(evidence?.cells ?? []) : []),
+    [showEvidence, evidence],
   )
   const airspaceLayers = useMemo(
     () =>
@@ -69,6 +88,18 @@ export default function DashboardMapCanvas() {
       ]),
     [showRestrictions, restrictions, showTfrs, tfrs],
   )
+  const airportLayers = useMemo(() => {
+    if (!showAirports && !showPrivateAirfields) return []
+    const airports = (airportSnapshot?.airports ?? []).filter((airport) =>
+      airport.privateUse ? showPrivateAirfields : showAirports,
+    )
+    return createAirportLayers(airports, {
+      view,
+      selectedId: selectedAirportId,
+      onSelect: selectAirport,
+      pickable: !checking,
+    })
+  }, [showAirports, showPrivateAirfields, airportSnapshot, view, selectedAirportId, selectAirport, checking])
   const aircraftLayers = useMemo(
     () =>
       showTraffic
@@ -84,11 +115,19 @@ export default function DashboardMapCanvas() {
   const hereLayers = useMemo(() => createHereMarker(checking ? zonePoint : null), [checking, zonePoint])
 
   const layers = useMemo(
-    () => [...uasGridLayers, ...airspaceLayers, ...restrictionLayers, ...hereLayers, ...aircraftLayers],
-    [uasGridLayers, airspaceLayers, restrictionLayers, hereLayers, aircraftLayers],
+    () => [
+      ...uasGridLayers,
+      ...evidenceLayers,
+      ...airspaceLayers,
+      ...restrictionLayers,
+      ...airportLayers,
+      ...hereLayers,
+      ...aircraftLayers,
+    ],
+    [uasGridLayers, evidenceLayers, airspaceLayers, restrictionLayers, airportLayers, hereLayers, aircraftLayers],
   )
 
-  const focusSelected = useEffectEvent((icao24: string) => {
+  const focusAircraft = useEffectEvent((icao24: string) => {
     const map = mapRef.current
     const aircraft = data?.aircraft.find((a) => a.icao24 === icao24)
     if (!map || !aircraft || map.getBounds().contains(aircraft.position)) return
@@ -96,9 +135,25 @@ export default function DashboardMapCanvas() {
     map.easeTo({ center: aircraft.position, zoom: Math.max(map.getZoom(), FOCUS_ZOOM), duration: reduceMotion ? 0 : 800 })
   })
 
+  const focusAirport = useEffectEvent((airportId: string) => {
+    const map = mapRef.current
+    const airport = airportSnapshot?.airports.find((a) => a.id === airportId)
+    if (!map || !airport || map.getBounds().contains(airport.position)) return
+    const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    map.easeTo({
+      center: airport.position,
+      zoom: Math.max(map.getZoom(), AIRPORT_FOCUS_ZOOM),
+      duration: reduceMotion ? 0 : 800,
+    })
+  })
+
   useEffect(() => {
-    if (selectedId) focusSelected(selectedId)
+    if (selectedId) focusAircraft(selectedId)
   }, [selectedId])
+
+  useEffect(() => {
+    if (selectedAirportId) focusAirport(selectedAirportId)
+  }, [selectedAirportId])
 
   return (
     <div className="relative h-full w-full">
@@ -112,6 +167,7 @@ export default function DashboardMapCanvas() {
             ? selectZonePoint
             : () => {
                 select(null)
+                selectAirport(null)
                 selectZone(null)
               }
         }

@@ -8,7 +8,6 @@ import { renderWithQuery } from '../../test/render.tsx'
 import { ZoneDetails } from './ZoneDetails.tsx'
 import { useZoneSelection } from './zoneSelectionStore.ts'
 
-// Inside both zones served below: Hayward's surface Class D and a Class B shelf above it.
 const OVER_HAYWARD: [number, number] = [-122.07, 37.66]
 
 const stacked: AirspaceSnapshot = {

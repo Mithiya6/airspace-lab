@@ -11,7 +11,7 @@ authorization** — the app never answers "can I fly here?".
 > **Not for operational use.** A personal portfolio project. It uses only public Unmanned Traffic Management (UTM)
 > concepts and open data, and is not affiliated with any employer or commercial UTM product.
 
-![Airspace Lab: live Bay Area traffic coloured by altitude, with the Airspace panel and an aircraft's details](docs/images/airspace-lab.png)
+![Airspace Lab: map-first Bay Area view with live traffic, Class B/C/D airspace, airports, and hatched restrictions](docs/images/airspace-lab.png)
 
 ## What it does
 
@@ -29,6 +29,12 @@ authorization** — the app never answers "can I fly here?".
 - **Drone check:** turn on the toolbar tool, then click the map or type latitude and longitude in the Airspace
   panel. Choose a height 0–400 ft AGL (50 ft steps). Inspect lists the LAANC ceiling, Class B/C/D at that height,
   TFRs and charted restrictions at that point, approximate ground height, and the FAA's disclaimer in plain words.
+- **Ceiling evidence:** every minute, the server records low ADS-B traffic over the LAANC grid. A map layer (off by
+  default) tints each cell by its low passes in the last 24 h. A low pass means a manned aircraft seen no higher
+  than 500 ft above that cell's drone ceiling, counted once per aircraft per 10 minutes. The drone check shows the
+  checked cell, e.g. "6 low passes by 4 manned aircraft", next to how many of the 1,440 minutes were collected.
+  It is evidence for review, not a ruling on the ceiling. "No low passes" is shown only when at least 80% of the
+  minutes were collected; otherwise "Not enough data yet".
 - **Inspect rail** for the selected aircraft (altitude, speed, track, vertical rate, position, and which Class B,
   C or D zone it is in) or for a clicked zone or drone-check point.
 - **Airspace panel:** counts for the visible map area, a watch list of ADS-B aircraft below 1,000 ft MSL (lowest first,
@@ -50,7 +56,9 @@ authorization** — the app never answers "can I fly here?".
 | **MapLibre + deck.gl** (interleaved) | Open-source basemap with no access token; deck.gl draws thousands of aircraft on the GPU. | Two libraries in the map chunk, so it is lazy-loaded. |
 | **Search instead of a full aircraft list** | A list does not scale past a few hundred aircraft; search plus the watch list stays useful at any size. | Aircraft on the map are not keyboard-reachable; search and the watch list are the accessible path. |
 | **FAA airspace simplified on the FAA's server** (`maxAllowableOffset`, about 30 m) and cached for 24 hours | The Bay Area drops from 2.1 MB to about 32 KB; the FAA publishes every 8 weeks, so a day's cache loses nothing. A truncated answer is an error, not a partial map. | Shapes are about 30 m less precise than the source. |
-| **"Which zone is this aircraft in?" as a pure function** (`zonesAt`): inside the outline *and* between floor and ceiling | Class B shelves start at different heights over the same ground; a 2D check alone would be wrong. Ray casting in 10 lines instead of a GIS library. | Uses pressure altitude, which can be a few hundred feet off true altitude, so the answer is labelled approximate. Local air pressure (M3) will correct it. |
+| **"Which zone is this aircraft in?" as a pure function** (`zonesAt`): inside the outline *and* between floor and ceiling | Class B shelves start at different heights over the same ground; a 2D check alone would be wrong. Ray casting in 10 lines instead of a GIS library. | ADS-B reports pressure altitude. When a fresh regional METAR altimeter is available, the check uses QNH-corrected MSL; otherwise it keeps pressure altitude and the "approximate" label. |
+| **Airports and weather on separate routes** (`/api/airports`, `/api/weather`) | Airport geometry changes about every 28 days; METARs change every few minutes. Separate caches, and a weather failure must not hide the airport layer. | The dashboard joins METAR to airport by ICAO. |
+| **One regional QNH for airspace and nearby-traffic checks** | Nearest fresh station to the region centre (≤90 min, ≤60 km); pure helpers in `common/altitude.ts`. Never blocks the check when weather is down. | Ceiling-evidence collection still stores pressure altitude so historical counts stay comparable. |
 | **AGL vs MSL kept apart** | Grid ceilings are AGL (`ceilingAglM`); Class B/C/D limits are MSL. The only conversion is `aglToMsl(height, ground)` so the drone check can reuse `zonesAt`. | Ground height is a 90 m model (Open-Meteo / Copernicus GLO-90), approximate. |
 | **Facts, not verdicts** | FAA terms say relying on the UAS Facility Map "constitutes neither FAA authorization to operate nor evidence of compliance". Copy never says allowed, forbidden or no-fly; a test bans those words. | Readers must interpret the facts themselves. |
 | **Grid as corners, not shapes** | Every cell is a 30″ square, so the server sends `{ southWest, ceilingAglM }` — about 180 KB instead of about 1.5 MB — paged from the FAA (2,000 features per request). | The client rebuilds the square from the corner. |
@@ -61,6 +69,7 @@ authorization** — the app never answers "can I fly here?".
 | **tfr.faa.gov labelled unofficial** | The feed is public but undocumented. Dates in the XML are UTC. Anything unexpected fails the whole answer. | The Bay Area often has none; hatching may be unseen until one is published. |
 | **Cloudflare Workers** for hosting | Hono runs there unchanged; one Worker serves the page and `/api` on one origin; no cold starts on the free plan. | A separate entry (`server/worker.ts`) and tsconfig for the Workers runtime. |
 | **Strict CSP** with a hash for React Aria's one injected style rule | No `'unsafe-inline'` anywhere. | The hash must be updated if React Aria changes that rule (the browser console names the new one). |
+| **Ceiling evidence: a minute cron, D1, and a join at read time** | The cron stores only candidate sightings (inside a grid cell, at most 1,000 ft above its ceiling) to stay under D1's 100,000 free writes a day. Ceilings and ground heights are seeded once, and the cron reads them from one KV value, so it never refetches the FAA grid. Pass counts are computed when the 15-minute cached route is read, so a re-seeded grid still applies to old sightings. Measured 15–33 ms CPU per cron run against the free plan's 10 ms limit; every minute is still recorded, and coverage (runs vs minutes) is monitored. Workers Paid is the fallback. Coverage (minutes collected of minutes expected) is shown next to every count. | ADS-B only, pressure altitude, and passes counted per 10-minute bucket. Zero passes with low coverage means "not enough data", not a quiet cell. |
 | **Per-IP rate limit** on `/api` (120 requests/min) | One client cannot use up the free request allowance for everyone. | Counts are per Cloudflare location and approximate; a strict global quota would need Durable Objects. |
 
 ## Architecture
@@ -77,10 +86,18 @@ Hono app (server/app.ts) ── security headers ── rate limit ── routes
   ▼
 TrafficProvider ── adsblol (live) │ fixture (offline)
 AirspaceProvider ── faa (live, cached 24 h) │ fixture (offline)
+AirportProvider ── faa US_Airport (28 d) │ fixture (offline)
+WeatherProvider ── aviationweather.gov METAR (5 min) │ fixture (offline)
 UasGridProvider ── faa (paged, 24 h) │ fixture (offline)
 ElevationProvider ── open-meteo (7 d, 5,000 points) │ fixture (offline)
 RestrictionProvider ── faa (stadiums, NSUFR, SUA; 24 h) │ fixture (offline)
 TfrProvider ── tfr.faa.gov (unofficial, ~15 min) │ fixture (offline)
+EvidenceStore ── D1 (Worker) │ memory (Node dev, tests)
+
+Cron Trigger (every minute) ── scheduled() ── cell index (KV) ── adsb.lol ── candidate sightings ── D1
+GET /api/ceiling-evidence ── D1 join + group by cell ── shared cache (15 min, 1 h stale on failure)
+GET /api/airports?region=… ── AirportProvider ── Cache-Control ~1 h (browser)
+GET /api/weather?region=… ── WeatherProvider ── Cache-Control ~2 min (browser)
 ```
 
 Locally, `npm run dev` runs the same Hono app on Node, and Vite proxies `/api` to it.
@@ -96,8 +113,9 @@ npm run dev            # web on http://localhost:3000, BFF on http://localhost:8
 ```
 
 Offline demo data instead of live sources: set `TRAFFIC_PROVIDER=fixture` and `AIRSPACE_PROVIDER=fixture` in `.env`.
-`AIRSPACE_PROVIDER=fixture` also switches the LAANC grid, ground elevation, charted restrictions and TFRs to
-offline fixtures.
+`AIRSPACE_PROVIDER=fixture` also switches airports, weather (METAR), the LAANC grid, ground elevation, charted
+restrictions and TFRs to offline fixtures, and seeds a few low passes in one San Carlos cell. In Node dev, ceiling
+evidence lives in memory and starts empty; collected evidence only exists in the deployed Worker's D1.
 
 ## Scripts
 
@@ -119,25 +137,28 @@ offline fixtures.
 ```
 common/             zod schemas + types shared by client and server
                     (aircraft, airspace, airspaceQuery, uas, elevation, restrictions, restrictionQuery,
-                    units, regions, geo, errors)
+                    ceilingEvidence, units, regions, geo, errors)
 server/
   app.ts            Hono routes, security headers, rate limiting (runtime-agnostic)
   index.ts          Node entry for local dev
-  worker.ts         Cloudflare Workers entry
+  worker.ts         Cloudflare Workers entry (fetch + the minute cron)
   env.ts            validated server config
+  evidence/         EvidenceStore interface, D1 and memory stores, the cron's collector
   providers/        Traffic, Airspace, UasGrid, Elevation and Restriction interfaces;
                     adsblol, faa, faa-uas, faa-restrictions, faa-tfr, open-meteo and fixture providers;
                     shared fetchJson (timeout, size cap) and promiseCache (shared in-flight, failures not cached)
 src/
   app/              routing, providers, dashboard (layout, map wiring, stores)
   api/              typed calls to our BFF only
-  features/<name>/  traffic, airspace, drone and restrictions, each with a public API in index.ts;
+  features/<name>/  traffic, airspace, drone, restrictions and evidence, each with a public API in index.ts;
                     features never import each other
   map/              generic map engine (MapLibre + deck.gl lifecycle, palette)
   shared/           UI primitives, units, hooks, config
   test/             Vitest setup, MSW server + handlers
+migrations/         D1 schema for ceiling evidence (cells, sightings, collection_runs)
+scripts/            one-off seed of the evidence cells (FAA grid + Open-Meteo ground heights)
 public/_headers     CSP and other security headers for the page
-wrangler.jsonc      Worker config: assets, rate limit, variables
+wrangler.jsonc      Worker config: assets, rate limit, cron, D1, KV, variables
 ```
 
 ## Environment variables
@@ -150,7 +171,7 @@ overrides for `wrangler dev` go in `.dev.vars` (git-ignored).
 | Variable | Meaning |
 | --- | --- |
 | `TRAFFIC_PROVIDER` | `adsblol` (default) or `fixture` |
-| `AIRSPACE_PROVIDER` | `faa` (default) or `fixture`. Fixture also switches the UAS grid, elevation, charted restrictions and TFRs to offline data. |
+| `AIRSPACE_PROVIDER` | `faa` (default) or `fixture`. Fixture also switches airports, weather, the UAS grid, elevation, charted restrictions and TFRs to offline data. |
 | `BFF_PORT` | Local Node BFF port (default 8787) |
 | `VITE_DEFAULT_REGION` | Region the dashboard opens on (`sfbay`) |
 
@@ -169,14 +190,23 @@ overrides for `wrangler dev` go in `.dev.vars` (git-ignored).
 
 | Source | Used for | Licence |
 | --- | --- | --- |
-| [adsb.lol](https://adsb.lol) | Live aircraft positions | Data © adsb.lol contributors, [ODbL](https://opendatacommons.org/licenses/odbl/) |
-| [FAA Aeronautical Information Services](https://adds-faa.opendata.arcgis.com) | Class B, C and D airspace; Stadiums; Part-Time National Security UAS Flight Restrictions; Special Use Airspace | Published by the FAA for public use |
+| [adsb.lol](https://adsb.lol) | Live aircraft positions; the low passes counted for ceiling evidence | Data © adsb.lol contributors, [ODbL](https://opendatacommons.org/licenses/odbl/) |
+| [FAA Aeronautical Information Services](https://adds-faa.opendata.arcgis.com) | Class B, C and D airspace; Stadiums; Part-Time National Security UAS Flight Restrictions; Special Use Airspace; airports (`US_Airport`) | Published by the FAA for public use |
 | [FAA UAS Facility Maps](https://adds-faa.opendata.arcgis.com) (`FAA_UAS_FacilityMap_Data`) | LAANC grid ceilings (0–400 ft AGL) | FAA, public use. Reliance on the map "constitutes neither FAA authorization to operate nor evidence of compliance". |
 | [tfr.faa.gov](https://tfr.faa.gov) | Temporary flight restrictions (list + per-NOTAM XML) | Public FAA site; unofficial, undocumented feed. A failure is shown as "TFRs unavailable". |
 | [Open-Meteo Elevation API](https://open-meteo.com) (Copernicus DEM GLO-90) | Ground height for the drone check | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/); free for non-commercial use. Credit Copernicus and Open-Meteo. |
+| [Aviation Weather Center Data API](https://aviationweather.gov/data/api/) | Latest METAR observations; QNH for airspace altitude correction | NOAA/NWS, public domain. One request per region, cached 5 minutes. The API allows 100 requests a minute. |
 | [OpenFreeMap](https://openfreemap.org) | Basemap tiles and style | Tiles © OpenMapTiles, data © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors (ODbL) |
 | [MapLibre GL JS](https://maplibre.org), [deck.gl](https://deck.gl) | Map rendering | BSD-3-Clause, MIT |
 | Public Sans, JetBrains Mono (via Fontsource) | Fonts | SIL Open Font License 1.1 |
+
+The ceiling-evidence counts are a database derived from adsb.lol data, so they fall under ODbL too. The
+"Traffic © adsb.lol (ODbL)" credit stays on screen wherever they appear. There is no raw download of the stored
+sightings: offering one would first need a reading of ODbL's share-alike terms.
+
+**Known limit (M3):** ceiling-evidence collection and the evidence layer still use ADS-B pressure altitude. Changing
+the collector to QNH-corrected MSL would redefine what the stored pass counts mean, so that stays for a later
+milestone. Live airspace checks and nearby-traffic height use QNH when a fresh METAR is available.
 
 ## Docs
 
@@ -192,5 +222,5 @@ overrides for `wrangler dev` go in `.dev.vars` (git-ignored).
 - **M2 — Airspace:** FAA Class B/C/D airspace on the map, zone details, and which zone an aircraft is in. ✅
 - **M5a — Drone check:** LAANC grid, ground elevation, click or type a point and height; facts, not a fly/no-fly verdict. ✅
 - **M5b — Restrictions:** stadiums, national-security UAS restrictions, special-use airspace, TFRs, fed into the drone check. ✅
-- **M3 — Airports and weather:** airports and METAR observations.
+- **M3 — Airports and weather:** FAA airports + METAR on the map and in details; QNH correction for airspace checks. ✅
 - **M4 — 3D:** airspace volumes and terrain.

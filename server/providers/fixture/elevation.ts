@@ -3,7 +3,6 @@ import type { LngLat } from '@common/geo.ts'
 import { feetToMetres } from '@common/units.ts'
 import type { ElevationProvider } from '../ElevationProvider.ts'
 
-// Offline stand-in: flat ground at SFO's field elevation (about 10 ft), wherever you click.
 const GROUND_MSL_M = feetToMetres(10)
 
 export const fixtureElevationProvider: ElevationProvider = {

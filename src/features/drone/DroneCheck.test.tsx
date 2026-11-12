@@ -1,5 +1,6 @@
 import type { Aircraft } from '@common/aircraft.ts'
 import type { AirspaceZone } from '@common/airspace.ts'
+import type { CeilingEvidence } from '@common/ceilingEvidence.ts'
 import { feetToMetres } from '@common/units.ts'
 import { fireEvent, screen, within } from '@testing-library/react'
 import { delay, http, HttpResponse } from 'msw'
@@ -10,7 +11,6 @@ import { renderWithQuery } from '../../test/render.tsx'
 import { DroneCheck } from './DroneCheck.tsx'
 import type { RestrictionSource } from './droneCheck.ts'
 
-// Inside the default mock's 100 ft grid cell and this Hayward Class D (surface to just below 1,500 ft).
 const OVER_HAYWARD: [number, number] = [-122.07, 37.66]
 const LOS_ANGELES: [number, number] = [-118.41, 33.94]
 
@@ -37,7 +37,18 @@ const rows = () => within(screen.getByRole('list')).getAllByRole('listitem').map
 const zones: LoadState<readonly AirspaceZone[]> = { status: 'ready', data: [hayward] }
 const none: RestrictionSource = { status: 'ready', data: [] }
 const noTraffic: LoadState<readonly Aircraft[]> = { status: 'ready', data: [] }
-const sources = { tfrs: none, charted: none, traffic: noTraffic }
+const noEvidence: LoadState<CeilingEvidence> = {
+  status: 'ready',
+  data: {
+    region: 'sfbay',
+    windowStart: 0,
+    windowEnd: 24 * 60 * 60 * 1000,
+    minutesExpected: 1_440,
+    minutesCollected: 1_440,
+    cells: [],
+  },
+}
+const sources = { tfrs: none, charted: none, traffic: noTraffic, evidence: noEvidence }
 
 describe('DroneCheck', () => {
   it('shows the LAANC ceiling and the zone at the default 100 ft, with the plain-words disclaimer', async () => {
@@ -94,7 +105,7 @@ describe('DroneCheck', () => {
   })
 
   it('waits for the restriction lists instead of reading "loading" as "none"', async () => {
-    renderWithQuery(<DroneCheck point={OVER_HAYWARD} zones={zones} tfrs={{ status: 'pending' }} charted={none} traffic={noTraffic} />)
+    renderWithQuery(<DroneCheck point={OVER_HAYWARD} zones={zones} tfrs={{ status: 'pending' }} charted={none} traffic={noTraffic} evidence={noEvidence} />)
 
     expect(await screen.findByText('HWD Class D: ATC / LAANC authorization required')).toBeInTheDocument()
     expect(screen.getByText('Checking TFRs and restrictions…')).toBeInTheDocument()
@@ -127,7 +138,7 @@ describe('DroneCheck', () => {
   })
 
   it('says "TFRs unavailable" when the TFR feed failed', async () => {
-    renderWithQuery(<DroneCheck point={OVER_HAYWARD} zones={zones} tfrs={{ status: 'error' }} charted={none} traffic={noTraffic} />)
+    renderWithQuery(<DroneCheck point={OVER_HAYWARD} zones={zones} tfrs={{ status: 'error' }} charted={none} traffic={noTraffic} evidence={noEvidence} />)
 
     expect(await screen.findByText('TFRs unavailable')).toBeInTheDocument()
     expect(screen.queryByText('No TFR or charted restriction here')).not.toBeInTheDocument()

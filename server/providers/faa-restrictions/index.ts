@@ -39,7 +39,6 @@ const LAYERS = {
 
 export type RestrictionLayer = keyof typeof LAYERS
 
-// The same simplification as Class B/C/D: about 30 m. All three Bay Area layers together are about 14 KB.
 const SIMPLIFY_DEGREES = 0.0003
 const MAX_RESPONSE_BYTES = 2_000_000
 const MAX_RESTRICTIONS = 500
@@ -69,8 +68,6 @@ export function restrictionQueryUrl(layer: RestrictionLayer, [[west, south], [ea
   return `${FAA_ARCGIS_SERVICES}/${service}/FeatureServer/0/query?${params}`
 }
 
-// These layers follow the FAA's chart cycles, so a day-long cache costs nothing in freshness. TFRs change by
-// the minute and come from another source, so they are not here.
 export function createFaaRestrictionProvider({
   fetch = globalThis.fetch,
   timeoutMs = 15_000,
@@ -88,7 +85,6 @@ export function createFaaRestrictionProvider({
     })
   }
 
-  // All three or nothing: a missing layer would look like "no restrictions of that kind here".
   async function fetchSnapshot(bounds: Bounds): Promise<RestrictionSnapshot> {
     const [stadiums, security, sua] = await Promise.all([
       features('stadiums', bounds),

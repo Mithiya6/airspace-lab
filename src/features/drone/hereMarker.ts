@@ -7,7 +7,6 @@ import { hexToRgba, MAP_HEX, MAP_RGB } from '../../map/palette.ts'
 export function createHereMarker(point: LngLat | null): Layer[] {
   if (!point) return []
   return [
-    // The area searched for nearby manned traffic, faint so it never competes with the point itself.
     new ScatterplotLayer<LngLat>({
       id: 'drone-here-radius',
       data: [point],

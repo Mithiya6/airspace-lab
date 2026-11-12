@@ -6,13 +6,11 @@ function createTestQueryClient() {
   return new QueryClient({ defaultOptions: { queries: { retry: false } } })
 }
 
-/** Render with a fresh, retry-free QueryClient so tests are isolated and fail fast. */
 export function renderWithQuery(ui: ReactElement, options?: RenderOptions) {
   const client = createTestQueryClient()
   return render(<QueryClientProvider client={client}>{ui}</QueryClientProvider>, options)
 }
 
-/** renderHook with the same fresh, retry-free QueryClient. */
 export function renderHookWithQuery<Result>(hook: () => Result) {
   const client = createTestQueryClient()
   const wrapper = ({ children }: { children: ReactNode }) => (

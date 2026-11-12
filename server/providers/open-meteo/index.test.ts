@@ -18,7 +18,6 @@ describe('elevationQueryUrl', () => {
 
 describe('createOpenMeteoElevationProvider', () => {
   it('returns the ground in metres above sea level at the rounded point', async () => {
-    // Mount Diablo, as the service reports it.
     const provider = createOpenMeteoElevationProvider({ fetch: answering(Response.json({ elevation: [1135] })) })
     const result = await provider.getElevation([-121.91423, 37.88171])
 

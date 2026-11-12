@@ -6,9 +6,6 @@ import { createPromiseCache } from '../promiseCache.ts'
 import type { RestrictionProvider } from '../RestrictionProvider.ts'
 import { tfrIdsIn, toTfrRestrictions } from './normalise.ts'
 
-// tfr.faa.gov is public but undocumented: the list of active TFR outlines (no limits or times in it), then
-// one XML file per NOTAM with the details. Its `bbox` parameter is ignored, so the whole list (~60 KB) is
-// fetched and filtered here.
 export const TFR_LIST_URL =
   'https://tfr.faa.gov/geoserver/TFR/ows?service=WFS&version=1.1.0&request=GetFeature&typeName=TFR:V_TFR_LOC&outputFormat=application/json'
 
@@ -17,9 +14,7 @@ export function tfrDetailUrl(notamId: string): string {
 }
 
 const MAX_LIST_BYTES = 2_000_000
-// The largest seen is about 200 KB (6/2481, five areas in Alaska).
 const MAX_DETAIL_BYTES = 1_000_000
-// The Bay Area usually has none to a few; far more means the filter or the feed is wrong.
 const MAX_TFRS = 25
 const FIFTEEN_MINUTES_MS = 15 * 60 * 1000
 
@@ -30,7 +25,6 @@ type FaaTfrOptions = {
   now?: () => number
 }
 
-// TFRs are issued at short notice, so the cache is short too.
 export function createFaaTfrProvider({
   fetch = globalThis.fetch,
   timeoutMs = 10_000,
@@ -39,7 +33,6 @@ export function createFaaTfrProvider({
 }: FaaTfrOptions = {}): RestrictionProvider {
   const cached = createPromiseCache<RestrictionSnapshot>({ ttlMs: cacheMs, now })
 
-  // Every detail or nothing: one missing file would hide a TFR that is in the list.
   async function fetchSnapshot(bounds: Bounds): Promise<RestrictionSnapshot> {
     const list = await fetchJson(TFR_LIST_URL, { fetch, timeoutMs, maxBytes: MAX_LIST_BYTES, source: 'FAA TFR list' })
     const ids = tfrIdsIn(list, bounds)

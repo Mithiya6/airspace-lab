@@ -7,9 +7,14 @@ export function DataCredits() {
       </a>{' '}
       (ODbL)
       <Separator />
-      Airspace, restrictions and drone grid:{' '}
+      Airspace, airports, restrictions and drone grid:{' '}
       <a href="https://adds-faa.opendata.arcgis.com" target="_blank" rel="noreferrer">
         FAA
+      </a>
+      <Separator />
+      Weather:{' '}
+      <a href="https://aviationweather.gov" target="_blank" rel="noreferrer">
+        NOAA/NWS Aviation Weather Center
       </a>
       <Separator />
       TFRs:{' '}

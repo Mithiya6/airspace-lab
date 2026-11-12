@@ -6,7 +6,6 @@ import type { Restriction } from '@common/restrictions.ts'
 import { aglToMsl, cellAt, type UasCell } from '@common/uas.ts'
 import type { LoadState } from '../../shared/loadState.ts'
 
-/** One fact at a point and height, including still-loading and failed feeds. Never a permission to fly. */
 export type DroneFinding =
   | { kind: 'grid-pending' }
   | { kind: 'grid-unavailable' }
@@ -26,7 +25,6 @@ export type DroneFinding =
 
 export type RestrictionSourceName = 'tfrs' | 'charted'
 
-/** One restriction list and how its request went, so a failure is never mistaken for an empty list. */
 export type RestrictionSource = LoadState<readonly Restriction[]>
 
 export type DroneCheckInput = Readonly<{
@@ -39,7 +37,6 @@ export type DroneCheckInput = Readonly<{
   charted: RestrictionSource
 }>
 
-/** Grid, airspace and restrictions independently, so a missing feed is never read as empty. */
 export function droneCheck(input: DroneCheckInput): DroneFinding[] {
   return [...gridFindings(input), ...airspaceFindings(input), ...restrictionFindings(input)]
 }
@@ -58,7 +55,6 @@ function airspaceFindings({ ground, point, heightAglM, zones }: DroneCheckInput)
   if (zones.status === 'pending') return [{ kind: 'airspace-pending' }]
   const groundMslM = ground.data
   const heightMslM = aglToMsl(heightAglM, groundMslM)
-  // At 0 ft the drone is on the ground: only zones that start at the surface apply, as for a parked aircraft.
   const inside = zonesAt(zones.data, { position: point, altitudeM: heightMslM, onGround: heightAglM === 0 })
   if (inside.length === 0) return [{ kind: 'airspace-clear', heightMslM, groundMslM }]
   return inside.map((zone): DroneFinding => ({ kind: 'airspace', zone, heightMslM, groundMslM }))

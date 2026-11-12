@@ -10,10 +10,6 @@ type ButtonProps = ComponentProps<'button'> & {
   variant?: keyof typeof variants
 }
 
-/**
- * Shared button. Default type is "button" so it never submits a form by accident.
- * Icon-only usage still needs an accessible name (`aria-label` or visible text).
- */
 export function Button({ className, variant = 'default', type = 'button', ...props }: ButtonProps) {
   return (
     <button

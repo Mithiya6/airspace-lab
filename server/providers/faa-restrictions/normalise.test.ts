@@ -17,7 +17,6 @@ const ring: [number, number][] = [
   [-121.5089, 37.65778],
 ]
 
-// Field values below are as the FAA layers published them on 3 Nov 2026.
 function stadium(properties: Partial<z.infer<typeof RawStadium>['properties']> = {}): z.infer<typeof RawStadium> {
   return {
     geometry: { type: 'Point', coordinates: [-122.3897, 37.7784] },

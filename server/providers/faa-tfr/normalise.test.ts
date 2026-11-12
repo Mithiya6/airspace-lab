@@ -9,7 +9,6 @@ const BAY: Bounds = [
   [-121.4, 38.4],
 ]
 
-// Real values from tfr.faa.gov detail files fetched 3 Nov 2026, cut to the first three outline vertices.
 type Area = { id: string; name: string; lower: string; upper: string; exclude?: string; schedule: string; vertices: string }
 
 const area = ({ id, name, lower, upper, exclude = 'INCLUDE', schedule, vertices }: Area) => `
@@ -60,7 +59,6 @@ const BEALE_AREA: Area = {
 
 const BEALE = detail('Beale AFB', '<dateEffective>2026-11-01T10:00:00</dateEffective>', [area(BEALE_AREA)])
 
-// Permanent: no dates anywhere, surface to 3,000 ft AGL.
 const DISNEYLAND = detail('DISNEYLAND THEME PARK, ANAHEIM,', '', [
   area({
     id: '820',
@@ -87,7 +85,6 @@ describe('toTfrRestrictions', () => {
       name: 'Beale AFB',
       floor: { reference: 'MSL', altitudeM: feetToMetres(4100) },
       ceiling: { reference: 'STD', altitudeM: feetToMetres(18_000), inclusive: true },
-      // 09:59 UTC is 01:59 PST, as the NOTAM text says.
       schedule: { type: 'window', periods: [{ from: '2026-11-01T10:00:00Z', to: '2027-03-14T09:59:00Z', daily: null }] },
       geometry: {
         type: 'polygon',
@@ -113,7 +110,6 @@ describe('toTfrRestrictions', () => {
   })
 
   it('keeps separate periods and daily hours instead of one long window', () => {
-    // 6/4140 (Punta Gorda air show): three afternoons. 6/4198 (Pagosa Springs): 14:00–23:59 each day.
     const airShow = detail('Punta Gorda', '', [
       area({
         ...BEALE_AREA,
@@ -170,7 +166,6 @@ describe('toTfrRestrictions', () => {
   })
 })
 
-// Outlines as the WFS list sends them: [lng, lat], one feature per area.
 const feature = (key: string, [lng, lat]: [number, number]) => ({
   type: 'Feature',
   geometry: {
@@ -195,7 +190,6 @@ describe('tfrIdsIn', () => {
         feature('6/1111-1-FDC-F', [-122.4, 37.7]),
         feature('6/1111-1-FDC-F', [-122.3, 37.8]),
         feature('6/2547-1-FDC-F', [-121.65, 39.13]),
-        // Straddles the east edge of the region: still in.
         feature('6/2222-1-FDC-F', [-121.45, 37.5]),
       ],
     }

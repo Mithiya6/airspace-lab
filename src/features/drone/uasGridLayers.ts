@@ -5,8 +5,6 @@ import { SolidPolygonLayer, TextLayer } from '@deck.gl/layers'
 import { hexToRgb, hexToRgba } from '../../map/palette.ts'
 import { CEILING_STYLE, ceilingBand, ceilingFeet, UAS_LABEL_HEX } from './style.ts'
 
-// Numbers only once a cell is this wide on screen, enough for "400" at 11px. Measured in pixels, not
-// degrees, so the rule holds on a phone and a wide monitor alike; at region zoom a cell is a few pixels.
 const LABEL_MIN_CELL_PX = 22
 const LABEL_RGB = hexToRgb(UAS_LABEL_HEX)
 
@@ -35,7 +33,6 @@ const fillColor = (cell: UasCell) => {
   return hexToRgba(hex, Math.round(fillAlpha * 255))
 }
 
-/** Tinted squares; ceiling numbers when zoomed. Not pickable so clicks reach airspace below. */
 export function createUasGridLayers(cells: readonly UasCell[], view: Bounds | null, viewWidthPx: number): Layer[] {
   const cellPx = view ? (UAS_CELL_DEG / (view[1][0] - view[0][0])) * viewWidthPx : 0
   const labelled = view && cellPx >= LABEL_MIN_CELL_PX ? cells.filter((cell) => isInView(centre(cell.southWest), view)) : []

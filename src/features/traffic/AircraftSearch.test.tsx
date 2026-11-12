@@ -35,12 +35,10 @@ async function renderSearch() {
   )
   const view = renderWithQuery(<AircraftSearch />)
   const input = screen.getByRole('combobox', { name: 'Search aircraft' })
-  // Wait for the traffic query so the search has something to look through.
   await screen.findByRole('combobox', { name: 'Search aircraft' })
   return { ...view, input }
 }
 
-// React Aria only opens the menu for a focused field, as it is when a person types.
 function type(input: HTMLElement, value: string) {
   act(() => input.focus())
   fireEvent.change(input, { target: { value } })

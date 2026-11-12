@@ -8,9 +8,7 @@ import { effectiveDate, RawPage, toCellList } from './normalise.ts'
 
 const QUERY_URL =
   'https://services6.arcgis.com/ssFJjBXIUyZDrSYZ/arcgis/rest/services/FAA_UAS_FacilityMap_Data/FeatureServer/0/query'
-// The layer's own limit per request. The Bay Area has about 3,300 cells, so it takes two pages.
 const PAGE_SIZE = 2000
-// A region needing more than this is not one we asked for; stop rather than hammer the FAA.
 const MAX_PAGES = 10
 const MAX_RESPONSE_BYTES = 5_000_000
 const DAY_MS = 24 * 60 * 60 * 1000
@@ -22,8 +20,6 @@ type FaaUasOptions = {
   now?: () => number
 }
 
-// Attributes only: every cell is the same square, so its centre is enough and the shape is not fetched.
-// Ordered by OBJECTID so pages never overlap or skip.
 export function uasGridQueryUrl([[west, south], [east, north]]: Bounds, offset: number): string {
   const params = new URLSearchParams({
     where: '1=1',
@@ -41,7 +37,6 @@ export function uasGridQueryUrl([[west, south], [east, north]]: Bounds, offset: 
   return `${QUERY_URL}?${params}`
 }
 
-// The FAA updates the grid in 56-day cycles, so a day-long cache costs nothing in freshness.
 export function createFaaUasGridProvider({
   fetch = globalThis.fetch,
   timeoutMs = 15_000,

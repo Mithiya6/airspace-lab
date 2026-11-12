@@ -1,13 +1,10 @@
 type CacheOptions = {
   ttlMs: number
   now?: () => number
-  /** Keep at most this many entries, dropping the oldest. For keys a client chooses, like a clicked point. */
   maxEntries?: number
 }
 
-// Caches the promise, not the value, so concurrent requests share one upstream call.
 export function createPromiseCache<T>({ ttlMs, now = Date.now, maxEntries = Infinity }: CacheOptions) {
-  // A Map keeps insertion order, so its first key is always the oldest entry.
   const entries = new Map<string, { expiresAt: number; value: Promise<T> }>()
 
   return function cached(key: string, load: () => Promise<T>): Promise<T> {
@@ -21,7 +18,6 @@ export function createPromiseCache<T>({ ttlMs, now = Date.now, maxEntries = Infi
       const oldest = entries.keys().next().value
       if (oldest !== undefined) entries.delete(oldest)
     }
-    // Failures are not cached, or every client would see the error for the whole window.
     value.catch(() => {
       if (entries.get(key)?.value === value) entries.delete(key)
     })
