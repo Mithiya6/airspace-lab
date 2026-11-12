@@ -1,0 +1,57 @@
+import { isInPolygon } from './airspaceQuery.ts'
+import { distanceM, type LngLat } from './geo.ts'
+import type { Restriction } from './restrictions.ts'
+
+export function isOverPoint({ geometry }: Restriction, point: LngLat): boolean {
+  return geometry.type === 'circle' ? distanceM(geometry.center, point) <= geometry.radiusM : isInPolygon(point, geometry.polygon)
+}
+
+export type VerticalFit = 'inside' | 'outside' | 'unknown'
+
+type Height = Readonly<{ heightAglM: number; groundMslM: number | null }>
+type Limit = { reference: 'AGL' | 'MSL' | 'STD'; altitudeM: number }
+type Step = 'yes' | 'no' | 'unknown'
+
+function droneHeightFor(limit: Limit, { heightAglM, groundMslM }: Height): number | null {
+  if (limit.reference === 'AGL') return heightAglM
+  return groundMslM === null ? null : groundMslM + heightAglM
+}
+
+function isAboveFloor(floor: Restriction['floor'], height: Height): Step {
+  if (floor.reference === 'SFC') return 'yes'
+  const drone = droneHeightFor(floor, height)
+  if (drone === null) return 'unknown'
+  return drone >= floor.altitudeM ? 'yes' : 'no'
+}
+
+function isBelowCeiling(ceiling: Restriction['ceiling'], height: Height): Step {
+  if (ceiling === null) return 'yes'
+  const drone = droneHeightFor(ceiling, height)
+  if (drone === null) return 'unknown'
+  const inside = ceiling.inclusive ? drone <= ceiling.altitudeM : drone < ceiling.altitudeM
+  return inside ? 'yes' : 'no'
+}
+
+export function verticalFit({ floor, ceiling }: Restriction, height: Height): VerticalFit {
+  const aboveFloor = isAboveFloor(floor, height)
+  const belowCeiling = isBelowCeiling(ceiling, height)
+  if (aboveFloor === 'no' || belowCeiling === 'no') return 'outside'
+  if (aboveFloor === 'unknown' || belowCeiling === 'unknown') return 'unknown'
+  return 'inside'
+}
+
+const KIND_ORDER: Record<Restriction['kind'], number> = { tfr: 0, stadium: 1, security: 2, sua: 3 }
+
+export function restrictionsAt(
+  restrictions: readonly Restriction[],
+  point: LngLat,
+  height: Height,
+): { restriction: Restriction; fit: Exclude<VerticalFit, 'outside'> }[] {
+  return restrictions
+    .filter((restriction) => isOverPoint(restriction, point))
+    .flatMap((restriction) => {
+      const fit = verticalFit(restriction, height)
+      return fit === 'outside' ? [] : [{ restriction, fit }]
+    })
+    .sort((a, b) => KIND_ORDER[a.restriction.kind] - KIND_ORDER[b.restriction.kind])
+}

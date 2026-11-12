@@ -1,0 +1,104 @@
+import { PASS_BUCKET_MS, PASS_BUFFER_M, type Sighting } from '@common/ceilingEvidence.ts'
+import type { LngLat } from '@common/geo.ts'
+import { describe, expect, it } from 'vitest'
+import { memoryStore } from './memoryStore.ts'
+import type { CellSeed, CollectionRun } from './types.ts'
+
+const corner: LngLat = [-122.25835, 37.50834]
+const inside: LngLat = [-122.25418226, 37.51250615]
+const aligned = 1_700_000_000_000 - (1_700_000_000_000 % PASS_BUCKET_MS)
+
+const cell: CellSeed = { southWest: corner, ceilingAglM: 100, groundMslM: 10 }
+
+function run(runAt: number, ok: boolean): CollectionRun {
+  return { runAt, ok, aircraft: 1, stored: ok ? 1 : 0, error: ok ? null : 'traffic fetch failed' }
+}
+
+function pass(icao24: string, observedAt: number, altitudeM: number, position: LngLat = inside): Sighting {
+  return { icao24, observedAt, altitudeM, position }
+}
+
+describe('memoryStore', () => {
+  it('counts one aircraft once per 10-minute bucket, and a second aircraft separately', async () => {
+    const store = memoryStore()
+    await store.upsertCells([cell])
+    await store.saveRun(run(aligned, true), [
+      pass('abc123', aligned, 200),
+      pass('abc123', aligned + 60_000, 180),
+      pass('abc124', aligned + 60_000, 210),
+      pass('abc123', aligned + PASS_BUCKET_MS, 190),
+    ])
+
+    const result = await store.aggregate(aligned, aligned + PASS_BUCKET_MS * 2)
+    expect(result.cells).toHaveLength(1)
+    expect(result.cells[0]).toMatchObject({
+      southWest: corner,
+      ceilingAglM: 100,
+      passes: 3,
+      aircraft: 2,
+      lowestAglM: 170,
+      lastSeen: aligned + PASS_BUCKET_MS,
+    })
+  })
+
+  it('keeps a pass exactly at the ceiling plus the 500 ft buffer, and drops one metre above it', async () => {
+    const store = memoryStore()
+    const ceilingAglM = 40
+    const groundMslM = 25
+    await store.upsertCells([{ southWest: corner, ceilingAglM, groundMslM }])
+    const limit = ceilingAglM + PASS_BUFFER_M + groundMslM
+    await store.saveRun(run(aligned, true), [
+      pass('abc123', aligned, limit),
+      pass('abc124', aligned + 1_000, limit + 1),
+    ])
+
+    const result = await store.aggregate(aligned, aligned + PASS_BUCKET_MS)
+    expect(result.cells).toHaveLength(1)
+    expect(result.cells[0]).toMatchObject({
+      passes: 1,
+      aircraft: 1,
+      lowestAglM: ceilingAglM + PASS_BUFFER_M,
+    })
+  })
+
+  it('counts only successful runs inside the half-open window', async () => {
+    const store = memoryStore()
+    await store.upsertCells([cell])
+    const windowStart = aligned
+    const windowEnd = aligned + 3 * 60_000
+    await store.saveRun(run(windowStart - 60_000, true), [])
+    await store.saveRun(run(windowStart, true), [pass('abc123', windowStart, 200)])
+    await store.saveRun(run(windowStart + 60_000, false), [])
+    await store.saveRun(run(windowEnd, true), [pass('abc124', windowEnd, 200)])
+
+    const result = await store.aggregate(windowStart, windowEnd)
+    expect(result.minutesCollected).toBe(1)
+    expect(result.cells).toHaveLength(1)
+    expect(result.cells[0]?.aircraft).toBe(1)
+  })
+
+  it('omits a cell with no low pass, and a sighting whose cell was not seeded', async () => {
+    const store = memoryStore()
+    const quiet: LngLat = [-122.25, 37.45834]
+    await store.upsertCells([cell, { southWest: quiet, ceilingAglM: 0, groundMslM: 0 }])
+    await store.saveRun(run(aligned, true), [
+      pass('abc123', aligned, cell.ceilingAglM + PASS_BUFFER_M + cell.groundMslM + 50),
+      pass('abc124', aligned, 100, [-122.0, 37.0]),
+    ])
+
+    const result = await store.aggregate(aligned, aligned + PASS_BUCKET_MS)
+    expect(result.minutesCollected).toBe(1)
+    expect(result.cells).toEqual([])
+  })
+
+  it('joins a sighting to a corner that float error pushed past the grid line', async () => {
+    const store = memoryStore()
+    const floatCorner: LngLat = [-122.38333333334, 37.5]
+    await store.upsertCells([{ southWest: floatCorner, ceilingAglM: 100, groundMslM: 0 }])
+    await store.saveRun(run(aligned, true), [pass('abc123', aligned, 50, [-122.38, 37.5])])
+
+    const result = await store.aggregate(aligned, aligned + 60_000)
+    expect(result.cells[0]?.southWest).toEqual(floatCorner)
+    expect(result.cells[0]?.passes).toBe(1)
+  })
+})

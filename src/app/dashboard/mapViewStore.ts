@@ -1,0 +1,14 @@
+import type { Bounds } from '@common/geo.ts'
+import { create } from 'zustand'
+
+type MapView = {
+  bounds: Bounds | null
+  widthPx: number
+  setView: (bounds: Bounds, widthPx: number) => void
+}
+
+export const useMapView = create<MapView>()((set) => ({
+  bounds: null,
+  widthPx: 0,
+  setView: (bounds, widthPx) => set({ bounds, widthPx }),
+}))

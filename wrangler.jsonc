@@ -1,0 +1,40 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "airspace-lab",
+  "main": "server/worker.ts",
+  "tsconfig": "./tsconfig.worker.json",
+  "compatibility_date": "2026-10-15",
+  // Ceiling-evidence collector. One run a minute; scheduledTime is that minute's timestamp.
+  "triggers": { "crons": ["* * * * *"] },
+  "observability": { "enabled": true },
+  "assets": {
+    "directory": "./dist",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/api/*", "/__scheduled"]
+  },
+  // Per IP, per Cloudflare location. One open tab polls about 6 times a minute; the headroom covers
+  // several people behind one shared IP (office, mobile network).
+  "ratelimits": [
+    {
+      "name": "API_RATE_LIMITER",
+      "namespace_id": "1001",
+      "simple": { "limit": 120, "period": 60 }
+    }
+  ],
+  // Shared by every Worker instance, unlike memory: chart data survives instance restarts, and a stale copy
+  // stands in when the FAA fails.
+  "kv_namespaces": [{ "binding": "API_CACHE", "id": "592d41cccf6c40c2ab6b30705d38c1a6" }],
+  // Low manned passes per LAANC grid cell, written by the collector cron.
+  "d1_databases": [
+    {
+      "binding": "EVIDENCE_DB",
+      "database_name": "airspace-evidence",
+      "database_id": "07f9c205-55c0-4ded-937a-341d4f4d6b5d",
+      "migrations_dir": "migrations"
+    }
+  ],
+  "vars": {
+    "TRAFFIC_PROVIDER": "adsblol",
+    "AIRSPACE_PROVIDER": "faa"
+  }
+}

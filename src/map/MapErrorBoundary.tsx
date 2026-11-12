@@ -1,0 +1,30 @@
+import { Component, type ErrorInfo, type ReactNode } from 'react'
+import { Button } from '../shared/ui/Button.tsx'
+
+type MapErrorBoundaryProps = Readonly<{ children: ReactNode }>
+
+type MapErrorBoundaryState = { hasError: boolean }
+
+export class MapErrorBoundary extends Component<MapErrorBoundaryProps, MapErrorBoundaryState> {
+  override state: MapErrorBoundaryState = { hasError: false }
+
+  static getDerivedStateFromError(): MapErrorBoundaryState {
+    return { hasError: true }
+  }
+
+  override componentDidCatch(error: unknown, info: ErrorInfo): void {
+    console.error('Map failed to render', error, info.componentStack)
+  }
+
+  override render(): ReactNode {
+    if (!this.state.hasError) return this.props.children
+
+    return (
+      <div role="alert" className="flex h-full flex-col items-center justify-center gap-3 bg-surface p-6 text-center">
+        <p className="font-semibold">The map couldn’t load.</p>
+        <p className="text-fg-muted">Your browser may not support WebGL, or the map service is unreachable.</p>
+        <Button onClick={() => window.location.reload()}>Reload page</Button>
+      </div>
+    )
+  }
+}

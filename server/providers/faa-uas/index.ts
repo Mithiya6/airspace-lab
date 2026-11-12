@@ -1,0 +1,70 @@
+import type { Bounds } from '@common/geo.ts'
+import { UasGrid } from '@common/uas.ts'
+import { UpstreamError } from '../errors.ts'
+import { fetchJson } from '../fetchJson.ts'
+import { createPromiseCache } from '../promiseCache.ts'
+import type { UasGridProvider } from '../UasGridProvider.ts'
+import { effectiveDate, RawPage, toCellList } from './normalise.ts'
+
+const QUERY_URL =
+  'https://services6.arcgis.com/ssFJjBXIUyZDrSYZ/arcgis/rest/services/FAA_UAS_FacilityMap_Data/FeatureServer/0/query'
+const PAGE_SIZE = 2000
+const MAX_PAGES = 10
+const MAX_RESPONSE_BYTES = 5_000_000
+const DAY_MS = 24 * 60 * 60 * 1000
+
+type FaaUasOptions = {
+  fetch?: typeof fetch
+  timeoutMs?: number
+  cacheMs?: number
+  now?: () => number
+}
+
+export function uasGridQueryUrl([[west, south], [east, north]]: Bounds, offset: number): string {
+  const params = new URLSearchParams({
+    where: '1=1',
+    geometry: `${west},${south},${east},${north}`,
+    geometryType: 'esriGeometryEnvelope',
+    inSR: '4326',
+    spatialRel: 'esriSpatialRelIntersects',
+    outFields: 'CEILING,UNIT,MAP_EFF,LATITUDE,LONGITUDE',
+    returnGeometry: 'false',
+    orderByFields: 'OBJECTID',
+    resultOffset: String(offset),
+    resultRecordCount: String(PAGE_SIZE),
+    f: 'json',
+  })
+  return `${QUERY_URL}?${params}`
+}
+
+export function createFaaUasGridProvider({
+  fetch = globalThis.fetch,
+  timeoutMs = 15_000,
+  cacheMs = DAY_MS,
+  now = Date.now,
+}: FaaUasOptions = {}): UasGridProvider {
+  const cached = createPromiseCache<UasGrid>({ ttlMs: cacheMs, now })
+
+  async function fetchGrid(bounds: Bounds): Promise<UasGrid> {
+    const items: unknown[] = []
+    for (let page = 0; ; page++) {
+      if (page === MAX_PAGES) throw new UpstreamError('FAA UAS grid has more pages than expected')
+      const json = await fetchJson(uasGridQueryUrl(bounds, page * PAGE_SIZE), {
+        fetch,
+        timeoutMs,
+        maxBytes: MAX_RESPONSE_BYTES,
+        source: 'FAA UAS grid',
+      })
+      const body = RawPage.safeParse(json)
+      if (!body.success) throw new UpstreamError('FAA UAS grid response has an unexpected shape')
+      items.push(...body.data.features)
+      if (!body.data.exceededTransferLimit) break
+    }
+
+    return UasGrid.parse({ source: 'faa', effective: effectiveDate(items), cells: toCellList(items) })
+  }
+
+  return {
+    getGrid: (bounds) => cached(JSON.stringify(bounds), () => fetchGrid(bounds)),
+  }
+}
