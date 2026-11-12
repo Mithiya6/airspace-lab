@@ -25,5 +25,17 @@ PHONE_WIDTHS.forEach((width) => {
         expect(doc.documentElement.scrollWidth).to.be.at.most(width)
       })
     })
+
+    it('keeps the airport details sheet usable', () => {
+      cy.get('[role="combobox"]').type('SFO')
+      cy.contains('[role="option"]', 'SFO').click()
+      cy.get('#dashboard-end-panel')
+        .should('be.visible')
+        .and('contain.text', 'San Francisco Intl')
+        .and('contain.text', 'Latest METAR')
+      cy.document().then((doc) => {
+        expect(doc.documentElement.scrollWidth).to.be.at.most(width)
+      })
+    })
   })
 })

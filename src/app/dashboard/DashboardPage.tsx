@@ -1,6 +1,16 @@
+import { nearestAltimeter, type AltimeterReading } from '@common/altitude.ts'
 import type { LngLat } from '@common/geo.ts'
+import type { Metar } from '@common/weather.ts'
 import { Crosshair, Layers, Radar, type LucideIcon } from 'lucide-react'
-import { lazy, Suspense, useEffect, useState } from 'react'
+import { lazy, Suspense, useEffect, useMemo, useState } from 'react'
+import {
+  AirportDetails,
+  airportLabel,
+  AirportsLegend,
+  useAirportSelection,
+  useSelectedAirport,
+  useWeather,
+} from '../../features/airports/index.ts'
 import {
   AircraftAirspace,
   AirspaceLegend,
@@ -19,7 +29,6 @@ import { RestrictionsLegend, TfrLegend, useRestrictions, useTfrs } from '../../f
 import {
   AircraftDetails,
   aircraftLabel,
-  AircraftSearchPlaceholder,
   AltitudeLegend,
   TrafficStatus,
   TrafficSummary,
@@ -34,13 +43,14 @@ import { Button } from '../../shared/ui/Button.tsx'
 import { Switch } from '../../shared/ui/Switch.tsx'
 import { DashboardLayout } from './DashboardLayout.tsx'
 import { DashboardMap } from './DashboardMap.tsx'
+import { DashboardSearchPlaceholder } from './DashboardSearchPlaceholder.tsx'
 import { DataCredits } from './DataCredits.tsx'
 import { useDroneCheckMode } from './droneCheckModeStore.ts'
 import { useLayerVisibility } from './layerVisibilityStore.ts'
 import { useMapView } from './mapViewStore.ts'
 
-const AircraftSearch = lazy(async () => ({
-  default: (await import('../../features/traffic/AircraftSearch.tsx')).AircraftSearch,
+const DashboardSearch = lazy(async () => ({
+  default: (await import('./DashboardSearch.tsx')).DashboardSearch,
 }))
 
 const START_PANEL_IDS = ['layers', 'airspace'] as const
@@ -59,12 +69,14 @@ export default function DashboardPage() {
   const selectedId = useAircraftSelection((s) => s.selectedId)
   const select = useAircraftSelection((s) => s.select)
   const selectedAircraft = useSelectedAircraft()
+  const selectedAirportId = useAirportSelection((s) => s.selectedId)
+  const selectAirport = useAirportSelection((s) => s.select)
+  const selectedAirport = useSelectedAirport()
   const selectedZoneId = useZoneSelection((s) => s.selectedId)
   const selectZone = useZoneSelection((s) => s.select)
   const selectedZone = useSelectedZone()
   const zonePoint = useZoneSelection((s) => s.point)
   const selectZonePoint = useZoneSelection((s) => s.selectPoint)
-  const zonesAt = useZonesAt()
   const airspaceZones = loadState(useAirspace(), ({ zones }) => zones)
   const traffic = loadState(useTraffic(), ({ aircraft }) => aircraft)
   const checking = useDroneCheckMode((s) => s.active)
@@ -73,9 +85,11 @@ export default function DashboardPage() {
   const setDroneCheck = (active: boolean) => {
     setChecking(active)
     if (useZoneSelection.getState().point) selectZone(null)
+    selectAirport(null)
   }
   const checkPoint = (point: LngLat) => {
     setChecking(true)
+    selectAirport(null)
     selectZonePoint(point)
   }
 
@@ -93,21 +107,36 @@ export default function DashboardPage() {
 
   useEffect(() => {
     const stopAircraft = useAircraftSelection.subscribe((state, previous) => {
-      if (state.selectedId && state.selectedId !== previous.selectedId) selectZone(null)
+      if (state.selectedId && state.selectedId !== previous.selectedId) {
+        selectZone(null)
+        selectAirport(null)
+      }
+    })
+    const stopAirports = useAirportSelection.subscribe((state, previous) => {
+      if (state.selectedId && state.selectedId !== previous.selectedId) {
+        select(null)
+        selectZone(null)
+      }
     })
     const stopZones = useZoneSelection.subscribe((state, previous) => {
       const newZone = state.selectedId && state.selectedId !== previous.selectedId
       const newPoint = state.point && state.point !== previous.point
-      if (newZone || newPoint) select(null)
+      if (newZone || newPoint) {
+        select(null)
+        selectAirport(null)
+      }
     })
     return () => {
       stopAircraft()
+      stopAirports()
       stopZones()
     }
-  }, [select, selectZone])
+  }, [select, selectAirport, selectZone])
 
   const showTraffic = useLayerVisibility((s) => s.visible.traffic)
   const showAirspace = useLayerVisibility((s) => s.visible.airspace)
+  const showAirports = useLayerVisibility((s) => s.visible.airports)
+  const showPrivateAirfields = useLayerVisibility((s) => s.visible.privateAirfields)
   const showUasGrid = useLayerVisibility((s) => s.visible.uasGrid)
   const showEvidence = useLayerVisibility((s) => s.visible.ceilingEvidence)
   const showTfrs = useLayerVisibility((s) => s.visible.tfrs)
@@ -116,6 +145,21 @@ export default function DashboardPage() {
   const tfrs = loadState(useTfrs({ enabled: checking || showTfrs }), ({ restrictions }) => restrictions)
   const charted = loadState(useRestrictions({ enabled: checking || showRestrictions }), ({ restrictions }) => restrictions)
   const evidence = loadState(useCeilingEvidence({ enabled: checking || showEvidence }))
+  // Always fetch weather so QNH correction stays available for airspace checks even with airports off.
+  const weatherQuery = useWeather()
+  const weather = loadState(weatherQuery, ({ metars }) => metars)
+  const altimeter = useMemo(
+    () => (weatherQuery.data ? regionAltimeter(weatherQuery.data.metars) : null),
+    [weatherQuery.data],
+  )
+  const zonesAt = useZonesAt(altimeter)
+  const airportWeather =
+    weather.status === 'ready'
+      ? ({
+          status: 'ready',
+          data: selectedAirport?.icao ? (weather.data.find((metar) => metar.icao === selectedAirport.icao) ?? null) : null,
+        } as const)
+      : weather
   const setLayerVisible = useLayerVisibility((s) => s.setVisible)
   const view = useMapView((s) => s.bounds)
 
@@ -149,6 +193,21 @@ export default function DashboardPage() {
             className="-mx-2 w-[calc(100%+1rem)]"
           />
           <AirspaceLegend />
+        </div>
+        <div className="flex flex-col gap-2 border-t border-line pt-4">
+          <Switch
+            label="Airports"
+            checked={showAirports}
+            onCheckedChange={(checked) => setLayerVisible('airports', checked)}
+            className="-mx-2 w-[calc(100%+1rem)]"
+          />
+          <Switch
+            label="Private airfields and heliports"
+            checked={showPrivateAirfields}
+            onCheckedChange={(checked) => setLayerVisible('privateAirfields', checked)}
+            className="-mx-2 w-[calc(100%+1rem)]"
+          />
+          {(showAirports || showPrivateAirfields) && <AirportsLegend />}
         </div>
         <div className="flex flex-col gap-2 border-t border-line pt-4">
           <Switch
@@ -201,8 +260,8 @@ export default function DashboardPage() {
         </>
       }
       mapControls={[
-        <Suspense key="search" fallback={<AircraftSearchPlaceholder />}>
-          <AircraftSearch />
+        <Suspense key="search" fallback={<DashboardSearchPlaceholder />}>
+          <DashboardSearch />
         </Suspense>,
         ...START_PANEL_IDS.map((id) => {
           const { title, icon: Icon } = START_PANELS[id]
@@ -242,19 +301,39 @@ export default function DashboardPage() {
               isOpen: true,
               onClose: () => select(null),
               content: (
-                <AircraftDetails extra={selectedAircraft && <AircraftAirspace position={selectedAircraft} />} />
+                <AircraftDetails
+                  altimeter={altimeter}
+                  extra={
+                    selectedAircraft && <AircraftAirspace position={selectedAircraft} altimeter={altimeter} />
+                  }
+                />
               ),
             }
-          : {
-              title: zonePoint ? formatLngLat(zonePoint) : selectedZone ? zoneLabel(selectedZone) : 'Inspect',
-              isOpen: selectedZoneId !== null || zonePoint !== null,
-              onClose: () => selectZone(null),
-              content: checking && zonePoint ? (
-                <DroneCheck point={zonePoint} zones={airspaceZones} tfrs={tfrs} charted={charted} traffic={traffic} evidence={evidence} />
-              ) : (
-                <ZoneDetails />
-              ),
-            }
+          : selectedAirportId !== null
+            ? {
+                title: selectedAirport ? airportLabel(selectedAirport) : 'Airport details',
+                isOpen: true,
+                onClose: () => selectAirport(null),
+                content: <AirportDetails weather={airportWeather} />,
+              }
+            : {
+                title: zonePoint ? formatLngLat(zonePoint) : selectedZone ? zoneLabel(selectedZone) : 'Inspect',
+                isOpen: selectedZoneId !== null || zonePoint !== null,
+                onClose: () => selectZone(null),
+                content: checking && zonePoint ? (
+                  <DroneCheck
+                    point={zonePoint}
+                    zones={airspaceZones}
+                    tfrs={tfrs}
+                    charted={charted}
+                    traffic={traffic}
+                    evidence={evidence}
+                    altimeter={altimeter}
+                  />
+                ) : (
+                  <ZoneDetails />
+                ),
+              }
       }
       status={
         <>
@@ -273,6 +352,12 @@ const COORDINATE = new Intl.NumberFormat('en-US', { minimumFractionDigits: 4, ma
 
 function formatLngLat([lng, lat]: LngLat): string {
   return `${COORDINATE.format(lat)}, ${COORDINATE.format(lng)}`
+}
+
+function regionAltimeter(metars: readonly Metar[]): AltimeterReading | null {
+  const [[west, south], [east, north]] = activeRegion.dataBounds
+  const centre: LngLat = [(west + east) / 2, (south + north) / 2]
+  return nearestAltimeter(centre, metars, Date.now())
 }
 
 function PlaneMark() {

@@ -81,6 +81,21 @@ VIEWPORTS.forEach(({ name, width, height }) => {
       scan()
     })
 
+    it('airports layer and selected airport details', () => {
+      openPanel('Layers')
+      cy.get('#dashboard-start-panel')
+        .contains('button[role="switch"]', 'Airports')
+        .should('have.attr', 'aria-checked', 'true')
+      cy.get('#dashboard-start-panel').should('contain.text', 'FAA airfields in the region')
+
+      cy.get('[role="combobox"]').type('SFO')
+      cy.contains('[role="option"]', 'SFO').click()
+      cy.get('#dashboard-end-panel').should('contain.text', 'San Francisco Intl')
+      cy.get('#dashboard-end-panel').should('contain.text', 'Latest METAR')
+      cy.get('#dashboard-end-panel').should('contain.text', 'KSFO')
+      scan()
+    })
+
     it('drone check form error', () => {
       openPanel('Airspace')
       checkPoint('999', '-122.3893')

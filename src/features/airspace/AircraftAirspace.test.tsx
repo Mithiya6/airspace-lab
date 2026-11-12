@@ -19,6 +19,15 @@ describe('AircraftAirspace', () => {
     expect(screen.getByText(/Approximate: aircraft report pressure altitude/)).toBeInTheDocument()
   })
 
+  it('names the QNH station when a correction is available', async () => {
+    renderWithQuery(
+      <AircraftAirspace position={airborne(1000)} altimeter={{ altimeterPa: 102_180, icao: 'KSFO' }} />,
+    )
+
+    expect(await screen.findByText('HWD Class D')).toBeInTheDocument()
+    expect(screen.getByText('MSL (QNH from KSFO).')).toBeInTheDocument()
+  })
+
   it('says outside when the aircraft is above the ceiling', async () => {
     renderWithQuery(<AircraftAirspace position={airborne(2000)} />)
 

@@ -12,6 +12,9 @@ export const MAP_HEX = {
   classB: '#60a5fa',
   classCD: '#e879f9',
   restriction: '#f87171',
+  // Cool white so airport dots read on dark land without looking like yellow traffic.
+  airport: '#e2e8f0',
+  airportLabel: '#f8fafc',
 } as const
 
 export function hexToRgb(hex: string): Color {

@@ -13,6 +13,7 @@ import {
   createTfrProvider,
   createTrafficProvider,
   createUasGridProvider,
+  createWeatherProvider,
 } from './providers/index.ts'
 
 const config = parseServerEnv({ TRAFFIC_PROVIDER: env.TRAFFIC_PROVIDER, AIRSPACE_PROVIDER: env.AIRSPACE_PROVIDER })
@@ -22,6 +23,7 @@ const evidenceStore = d1Store(env.EVIDENCE_DB)
 const app = createApp({
   trafficProvider,
   airportProvider: createAirportProvider(config.AIRSPACE_PROVIDER),
+  weatherProvider: createWeatherProvider(config.AIRSPACE_PROVIDER),
   airspaceProvider: createAirspaceProvider(config.AIRSPACE_PROVIDER),
   uasGridProvider: createUasGridProvider(config.AIRSPACE_PROVIDER),
   elevationProvider: createElevationProvider(config.AIRSPACE_PROVIDER),

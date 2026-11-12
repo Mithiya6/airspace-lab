@@ -60,4 +60,11 @@ describe('trafficNear', () => {
     expect(near.map((n) => n.aircraft.icao24)).toEqual(['ccccc1'])
     expect(near[0]?.heightAboveGroundM).toBeCloseTo(feetToMetres(1800))
   })
+
+  it('uses QNH-corrected altitude when an altimeter reading is provided', () => {
+    // 1980 ft pressure is under the 2,000 ft AGL cap; +~230 ft from high QNH pushes it out.
+    const highQnh = { altimeterPa: 102_180, icao: 'KSFO' }
+    expect(trafficNear([plane('ddddd1', north(1), 1980)], POINT, 0).map((n) => n.aircraft.icao24)).toEqual(['ddddd1'])
+    expect(trafficNear([plane('ddddd1', north(1), 1980)], POINT, 0, highQnh)).toEqual([])
+  })
 })

@@ -2,7 +2,16 @@ import { z } from 'zod'
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
 
-const MAP_LAYER_IDS = ['traffic', 'airspace', 'tfrs', 'restrictions', 'uasGrid', 'ceilingEvidence'] as const
+const MAP_LAYER_IDS = [
+  'traffic',
+  'airspace',
+  'airports',
+  'privateAirfields',
+  'tfrs',
+  'restrictions',
+  'uasGrid',
+  'ceilingEvidence',
+] as const
 
 export type MapLayerId = (typeof MAP_LAYER_IDS)[number]
 
@@ -13,10 +22,21 @@ type LayerVisibility = {
 
 const SavedLayers = z.object({ visible: z.record(z.string(), z.boolean()) })
 
+const DEFAULT_VISIBLE: Record<MapLayerId, boolean> = {
+  traffic: true,
+  airspace: true,
+  airports: true,
+  privateAirfields: false,
+  tfrs: true,
+  restrictions: true,
+  uasGrid: false,
+  ceilingEvidence: false,
+}
+
 export const useLayerVisibility = create<LayerVisibility>()(
   persist(
     (set) => ({
-      visible: { traffic: true, airspace: true, tfrs: true, restrictions: true, uasGrid: false, ceilingEvidence: false },
+      visible: { ...DEFAULT_VISIBLE },
       setVisible: (id, visible) => set((state) => ({ visible: { ...state.visible, [id]: visible } })),
     }),
     {

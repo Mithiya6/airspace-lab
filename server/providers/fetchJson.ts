@@ -21,6 +21,8 @@ export async function fetchText(
   } catch (cause) {
     throw new UpstreamError(`${source} request failed or timed out`, { cause })
   }
+  // 204 is a success with an empty body. Callers would otherwise report invalid JSON and hide that the feed had nothing.
+  if (res.status === 204) throw new UpstreamError(`${source} returned no data`)
   if (!res.ok) throw new UpstreamError(`${source} responded ${res.status}`)
 
   const declaredLength = Number(res.headers.get('content-length') ?? 0)

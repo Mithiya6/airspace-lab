@@ -1,4 +1,5 @@
 import type { Aircraft } from '@common/aircraft.ts'
+import type { AltimeterReading } from '@common/altitude.ts'
 import type { AirspaceZone } from '@common/airspace.ts'
 import type { CeilingEvidence } from '@common/ceilingEvidence.ts'
 import { isInBounds, type LngLat } from '@common/geo.ts'
@@ -27,9 +28,10 @@ type DroneCheckProps = Readonly<{
   charted: RestrictionSource
   traffic: LoadState<readonly Aircraft[]>
   evidence: LoadState<CeilingEvidence>
+  altimeter?: AltimeterReading | null
 }>
 
-export function DroneCheck({ point, zones, tfrs, charted, traffic, evidence }: DroneCheckProps) {
+export function DroneCheck({ point, zones, tfrs, charted, traffic, evidence, altimeter = null }: DroneCheckProps) {
   const [heightFt, setHeightFt] = useState(DEFAULT_HEIGHT_FT)
   const heightId = useId()
   const inRegion = isInBounds(point, activeRegion.dataBounds)
@@ -94,7 +96,7 @@ export function DroneCheck({ point, zones, tfrs, charted, traffic, evidence }: D
         })}
       </ul>
 
-      {inRegion && <NearbyTraffic point={point} traffic={traffic} ground={ground} />}
+      {inRegion && <NearbyTraffic point={point} traffic={traffic} ground={ground} altimeter={altimeter} />}
       {inRegion && <CellEvidence point={point} evidence={evidence} />}
 
       <p className="m-0 text-xs text-fg-faint">

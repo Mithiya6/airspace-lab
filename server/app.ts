@@ -14,11 +14,13 @@ import { UpstreamError } from './providers/errors.ts'
 import type { RestrictionProvider } from './providers/RestrictionProvider.ts'
 import type { TrafficProvider } from './providers/TrafficProvider.ts'
 import type { UasGridProvider } from './providers/UasGridProvider.ts'
+import type { WeatherProvider } from './providers/WeatherProvider.ts'
 import { sharedCacheMiddleware, type CachePolicy, type SharedCache } from './sharedCache.ts'
 
 type AppDeps = {
   trafficProvider: TrafficProvider
   airportProvider: AirportProvider
+  weatherProvider: WeatherProvider
   airspaceProvider: AirspaceProvider
   uasGridProvider: UasGridProvider
   elevationProvider: ElevationProvider
@@ -31,8 +33,11 @@ type AppDeps = {
 
 const HOUR_MS = 60 * 60 * 1000
 const CHART_POLICY: CachePolicy = { freshMs: 24 * HOUR_MS, staleMs: 7 * 24 * HOUR_MS }
+// A stale METAR is still usable because each observation carries its own time.
+const WEATHER_POLICY: CachePolicy = { freshMs: 5 * 60 * 1000, staleMs: 30 * 60 * 1000 }
 const SHARED_CACHE_POLICIES: Record<string, CachePolicy> = {
   '/api/airports': CHART_POLICY,
+  '/api/weather': WEATHER_POLICY,
   '/api/airspace': CHART_POLICY,
   '/api/uas-grid': CHART_POLICY,
   '/api/restrictions': CHART_POLICY,
@@ -42,6 +47,7 @@ const SHARED_CACHE_POLICIES: Record<string, CachePolicy> = {
 
 const RETRY_AFTER_SECONDS = 60
 const CHART_CACHE_CONTROL = 'public, max-age=3600'
+const WEATHER_CACHE_CONTROL = 'public, max-age=120'
 const ELEVATION_CACHE_CONTROL = 'public, max-age=86400'
 const TFR_CACHE_CONTROL = 'public, max-age=300'
 
@@ -62,6 +68,7 @@ const invalidPoint: ApiError = {
 export function createApp({
   trafficProvider,
   airportProvider,
+  weatherProvider,
   airspaceProvider,
   uasGridProvider,
   elevationProvider,
@@ -103,6 +110,14 @@ export function createApp({
     if (!query.success) return c.json(invalidRegion, 400)
     const snapshot = await airportProvider.getAirports(REGIONS[query.data.region].dataBounds)
     c.header('Cache-Control', CHART_CACHE_CONTROL)
+    return c.json(snapshot)
+  })
+
+  app.get('/weather', async (c) => {
+    const query = RegionQuery.safeParse(c.req.query())
+    if (!query.success) return c.json(invalidRegion, 400)
+    const snapshot = await weatherProvider.getWeather(REGIONS[query.data.region].dataBounds)
+    c.header('Cache-Control', WEATHER_CACHE_CONTROL)
     return c.json(snapshot)
   })
 

@@ -13,7 +13,9 @@ describe('DashboardPage panels', () => {
     renderWithQuery(<DashboardPage />)
 
     expect(screen.queryByRole('complementary')).not.toBeInTheDocument()
-    expect(await screen.findByRole('combobox', { name: 'Search aircraft' }, { timeout: 5000 })).toBeInTheDocument()
+    expect(
+      await screen.findByRole('combobox', { name: 'Search aircraft or airports' }, { timeout: 5000 }),
+    ).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Layers' })).toHaveAttribute('aria-expanded', 'false')
   })
 

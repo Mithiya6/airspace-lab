@@ -1,4 +1,5 @@
 import type { Aircraft } from '@common/aircraft.ts'
+import type { AltimeterReading } from '@common/altitude.ts'
 import type { LngLat } from '@common/geo.ts'
 import { NEAR_CEILING_AGL_M, NEAR_RADIUS_M, trafficNear, type NearbyAircraft } from '@common/trafficNear.ts'
 import { metresToFeet, metresToNauticalMiles } from '@common/units.ts'
@@ -17,9 +18,10 @@ type NearbyTrafficProps = Readonly<{
   point: LngLat
   traffic: LoadState<readonly Aircraft[]>
   ground: LoadState<number>
+  altimeter?: AltimeterReading | null
 }>
 
-export function NearbyTraffic({ point, traffic, ground }: NearbyTrafficProps) {
+export function NearbyTraffic({ point, traffic, ground, altimeter = null }: NearbyTrafficProps) {
   return (
     <section aria-labelledby="nearby-heading" className="flex flex-col gap-2 border-t border-line pt-3">
       <div className="flex flex-col gap-0.5">
@@ -31,17 +33,20 @@ export function NearbyTraffic({ point, traffic, ground }: NearbyTrafficProps) {
         </p>
       </div>
       <div aria-live="polite">
-        <NearbyList point={point} traffic={traffic} ground={ground} />
+        <NearbyList point={point} traffic={traffic} ground={ground} altimeter={altimeter} />
       </div>
       <p className="m-0 text-xs text-fg-faint">
-        Other drones, and aircraft without ADS-B, are not shown. Heights come from pressure altitude and are
-        approximate. Updates every 10 seconds.
+        Other drones, and aircraft without ADS-B, are not shown.{' '}
+        {altimeter
+          ? `Heights use MSL (QNH from ${altimeter.icao}).`
+          : 'Heights come from pressure altitude and are approximate.'}{' '}
+        Updates every 10 seconds.
       </p>
     </section>
   )
 }
 
-function NearbyList({ point, traffic, ground }: NearbyTrafficProps) {
+function NearbyList({ point, traffic, ground, altimeter = null }: NearbyTrafficProps) {
   if (traffic.status === 'pending' || ground.status === 'pending') {
     return <p className="m-0 text-fg-muted">Checking live traffic…</p>
   }
@@ -49,7 +54,7 @@ function NearbyList({ point, traffic, ground }: NearbyTrafficProps) {
     return <p className="m-0">Live traffic unavailable, so nearby aircraft are not known.</p>
   }
   const groundMslM = ground.status === 'ready' ? ground.data : 0
-  const near = trafficNear(traffic.data, point, groundMslM)
+  const near = trafficNear(traffic.data, point, groundMslM, altimeter)
   if (near.length === 0) return <p className="m-0">None seen right now.</p>
 
   return (
