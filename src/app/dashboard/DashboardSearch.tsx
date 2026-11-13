@@ -1,7 +1,7 @@
 import { useMemo, useState, useSyncExternalStore } from 'react'
 import { ComboBox, Input, Label, ListBox, ListBoxItem, Popover } from 'react-aria-components'
 import { useAirportSelection } from '../../features/airports/airportSelectionStore.ts'
-import { airportLabel } from '../../features/airports/format.ts'
+import { airportLabel, formatAirportKind } from '../../features/airports/format.ts'
 import { useAirports } from '../../features/airports/useAirports.ts'
 import { aircraftLabel, formatAltitude } from '../../features/traffic/format.ts'
 import { SEARCH_INPUT_CLASS, SearchIcon } from '../../features/traffic/searchField.tsx'
@@ -101,7 +101,7 @@ export function DashboardSearch() {
                 <span className="flex min-w-0 flex-col">
                   <span className="truncate font-mono text-xs font-medium text-fg">{item.airport.ident}</span>
                   <span className="truncate text-xs text-fg-muted">
-                    Airport · {item.airport.name}
+                    {formatAirportKind(item.airport.kind)} · {item.airport.name}
                     {item.airport.icao ? ` · ${item.airport.icao}` : ''}
                   </span>
                 </span>

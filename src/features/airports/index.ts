@@ -1,7 +1,7 @@
 export { AirportDetails } from './AirportDetails.tsx'
 export { useAirportSelection } from './airportSelectionStore.ts'
 export { AirportsLegend } from './AirportsLegend.tsx'
-export { airportLabel } from './format.ts'
+export { airportLabel, formatAirportKind } from './format.ts'
 export { useAirports } from './useAirports.ts'
 export { useSelectedAirport } from './useSelectedAirport.ts'
 export { useWeather } from './useWeather.ts'

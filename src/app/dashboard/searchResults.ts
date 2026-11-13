@@ -59,22 +59,29 @@ export function searchResults(
     else otherAirports.push(airport)
   }
 
-  const picked: SearchResult[] = exact.map(airportResult)
-  if (picked.length >= MAX_RESULTS) return picked.slice(0, MAX_RESULTS)
+  const exactResults = exact.map(airportResult)
+  const aircraftPicked = aircraftHits.slice(0, PER_KIND).map(aircraftResult)
+  const airportPicked = otherAirports.slice(0, PER_KIND).map(airportResult)
 
-  const aircraftTake = aircraftHits.slice(0, PER_KIND)
-  const airportTake = otherAirports.slice(0, PER_KIND)
-  picked.push(...aircraftTake.map(aircraftResult), ...airportTake.map(airportResult))
-  if (picked.length >= MAX_RESULTS) return picked.slice(0, MAX_RESULTS)
-
-  const aircraftRest = aircraftHits.slice(aircraftTake.length).map(aircraftResult)
-  const airportRest = otherAirports.slice(airportTake.length).map(airportResult)
+  const aircraftRest = aircraftHits.slice(PER_KIND).map(aircraftResult)
+  const airportRest = otherAirports.slice(PER_KIND).map(airportResult)
   const fill = airportRest.length > aircraftRest.length ? [airportRest, aircraftRest] : [aircraftRest, airportRest]
+  let used = exactResults.length + aircraftPicked.length + airportPicked.length
   for (const pool of fill) {
+    const intoAircraft = pool === aircraftRest
     for (const item of pool) {
-      if (picked.length >= MAX_RESULTS) return picked
-      picked.push(item)
+      if (used >= MAX_RESULTS) break
+      if (intoAircraft) aircraftPicked.push(item)
+      else airportPicked.push(item)
+      used += 1
     }
+    if (used >= MAX_RESULTS) break
   }
-  return picked
+
+  return assemble(exactResults, aircraftPicked, airportPicked)
+}
+
+function assemble(exact: SearchResult[], aircraft: SearchResult[], airports: SearchResult[]): SearchResult[] {
+  const ordered = [...exact, ...aircraft, ...airports]
+  return ordered.length > MAX_RESULTS ? ordered.slice(0, MAX_RESULTS) : ordered
 }

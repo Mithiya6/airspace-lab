@@ -79,6 +79,20 @@ describe('searchResults', () => {
     })
   })
 
+  it('keeps every picked aircraft ahead of airports', () => {
+    const fleet = Array.from({ length: 5 }, (_, index) => aircraft(index, `A${index}`))
+    const results = searchResults(fleet, [airport('BAA')], 'a')
+
+    expect(results.map((result) => result.kind)).toEqual([
+      'aircraft',
+      'aircraft',
+      'aircraft',
+      'aircraft',
+      'aircraft',
+      'airport',
+    ])
+  })
+
   it('fills all six slots with airports when no aircraft match', () => {
     const fields = ['H1', 'H2', 'H3', 'H4', 'H5', 'H6', 'H7', 'H8'].map((ident) =>
       airport(ident, { name: 'Zzz heliport', kind: 'heliport' }),
