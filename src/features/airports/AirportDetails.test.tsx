@@ -1,9 +1,9 @@
 import type { Airport, AirportSnapshot } from '@common/airports.ts'
 import type { Metar } from '@common/weather.ts'
 import { hectopascalsToPa, knotsToMps, statuteMilesToMetres } from '@common/units.ts'
-import { screen } from '@testing-library/react'
+import { act, screen } from '@testing-library/react'
 import { http, HttpResponse } from 'msw'
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { LoadState } from '../../shared/loadState.ts'
 import { server } from '../../test/msw/server.ts'
 import { renderWithQuery } from '../../test/render.tsx'
@@ -99,6 +99,31 @@ describe('AirportDetails', () => {
 
     renderDetails({ status: 'ready', data: null })
     expect(await screen.findByText('No weather station at this airport.')).toBeInTheDocument()
+  })
+
+  it('keeps the METAR age current and marks an observation once it is past 90 minutes', async () => {
+    const observed = Date.parse(metar.observedAt)
+    vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'] })
+    vi.setSystemTime(observed + 14 * 60_000)
+
+    try {
+      renderWithQuery(<AirportDetails weather={{ status: 'ready', data: metar }} />)
+
+      expect(await screen.findByText(/14 min ago/)).toBeInTheDocument()
+
+      act(() => {
+        vi.advanceTimersByTime(30 * 60_000)
+      })
+      expect(screen.getByText(/44 min ago/)).toBeInTheDocument()
+      expect(screen.queryByText(/Old observation/)).not.toBeInTheDocument()
+
+      act(() => {
+        vi.advanceTimersByTime(47 * 60_000)
+      })
+      expect(screen.getByText(/Old observation/)).toBeInTheDocument()
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('says so when the selected airfield is missing from the data', async () => {
