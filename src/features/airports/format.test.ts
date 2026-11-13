@@ -33,6 +33,9 @@ describe('METAR formatters', () => {
   it('formats calm, variable and directional wind', () => {
     expect(formatWind({ ...base, windDirDeg: 0, windSpeedMs: 0 })).toBe('Calm')
     expect(formatWind({ ...base, windDirDeg: 'variable', windSpeedMs: knotsToMps(3) })).toBe('Variable 3 kt')
+    expect(formatWind({ ...base, windDirDeg: 0, windSpeedMs: knotsToMps(8) })).toBe('360° 8 kt')
+    expect(formatWind({ ...base, windDirDeg: 10, windSpeedMs: knotsToMps(8) })).toBe('010° 8 kt')
+    expect(formatWind({ ...base, windDirDeg: 170, windSpeedMs: knotsToMps(8) })).toBe('170° 8 kt')
     expect(formatWind({ ...base, windDirDeg: 180, windSpeedMs: knotsToMps(3) })).toBe('180° 3 kt')
   })
 

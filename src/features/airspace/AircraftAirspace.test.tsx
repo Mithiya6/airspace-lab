@@ -28,6 +28,19 @@ describe('AircraftAirspace', () => {
     expect(screen.getByText('MSL (QNH from KSFO).')).toBeInTheDocument()
   })
 
+  it('omits the altitude footnote when the aircraft is on the ground', async () => {
+    renderWithQuery(
+      <AircraftAirspace
+        position={{ position: OVER_HAYWARD, altitudeM: feetToMetres(10), onGround: true }}
+        altimeter={{ altimeterPa: 102_180, icao: 'KSFO' }}
+      />,
+    )
+
+    expect(await screen.findByText('HWD Class D')).toBeInTheDocument()
+    expect(screen.queryByText(/QNH from KSFO/)).not.toBeInTheDocument()
+    expect(screen.queryByText(/Approximate: aircraft report pressure altitude/)).not.toBeInTheDocument()
+  })
+
   it('says outside when the aircraft is above the ceiling', async () => {
     renderWithQuery(<AircraftAirspace position={airborne(2000)} />)
 

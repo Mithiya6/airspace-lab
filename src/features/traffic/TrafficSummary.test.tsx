@@ -1,6 +1,6 @@
 import type { Aircraft, TrafficSnapshot } from '@common/aircraft.ts'
 import type { Bounds } from '@common/geo.ts'
-import { feetToMetres } from '@common/units.ts'
+import { feetToMetres, hectopascalsToPa } from '@common/units.ts'
 import { fireEvent, screen, within } from '@testing-library/react'
 import { http, HttpResponse } from 'msw'
 import { beforeEach, describe, expect, it } from 'vitest'
@@ -112,6 +112,17 @@ describe('TrafficSummary', () => {
     expect(await screen.findByText(/aircraft below 1,000 ft MSL/)).toBeInTheDocument()
     expect(screen.getByText(/Small drones don't broadcast it/)).toBeInTheDocument()
     expect(screen.queryByText(/where drones fly/)).not.toBeInTheDocument()
+  })
+
+  it('drops an aircraft whose QNH-corrected height is no longer below 1,000 ft MSL', async () => {
+    serve([at('a10007', 'STILL', 400), at('a10008', 'LIFTED', 950)])
+    renderWithQuery(
+      <TrafficSummary view={null} altimeter={{ altimeterPa: hectopascalsToPa(1022), icao: 'KSFO' }} />,
+    )
+
+    const list = await screen.findByRole('list')
+    expect(within(list).getByRole('button', { name: /STILL/ })).toHaveTextContent('636 ft')
+    expect(within(list).queryByText('LIFTED')).not.toBeInTheDocument()
   })
 
   it('keeps the section with a sentence when nothing is low', async () => {

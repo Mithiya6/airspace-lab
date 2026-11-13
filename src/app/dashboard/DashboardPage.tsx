@@ -164,7 +164,7 @@ export default function DashboardPage() {
   const startContent =
     openPanel === 'airspace' ? (
       <div className="flex flex-col gap-6">
-        <TrafficSummary view={view} reasonFor={(aircraft) => airspaceReason(zonesAt(aircraft))} />
+        <TrafficSummary view={view} altimeter={altimeter} reasonFor={(aircraft) => airspaceReason(zonesAt(aircraft))} />
         <ZonesInView view={view} />
         <div className="border-t border-line pt-4">
           <PointForm onCheck={checkPoint} />

@@ -21,14 +21,18 @@ export function AircraftAirspace({ position, altimeter = null }: AircraftAirspac
   else if (zones.length === 0) answer = 'Outside Class B, C and D'
   else answer = zones.map((zone) => <span key={zone.id} className="block">{zoneLabel(zone)}</span>)
 
+  const showAltitudeNote = !position.onGround && position.altitudeM !== null
+
   return (
     <div className="flex flex-col gap-2 border-t border-line pt-3.5">
       <FactList facts={[{ label: 'Airspace', value: answer }]} />
-      <p className="m-0 text-xs text-fg-faint">
-        {altimeter
-          ? `MSL (QNH from ${altimeter.icao}).`
-          : 'Approximate: aircraft report pressure altitude, which can differ from true altitude by a few hundred feet.'}
-      </p>
+      {showAltitudeNote && (
+        <p className="m-0 text-xs text-fg-faint">
+          {altimeter
+            ? `MSL (QNH from ${altimeter.icao}).`
+            : 'Approximate: aircraft report pressure altitude, which can differ from true altitude by a few hundred feet.'}
+        </p>
+      )}
     </div>
   )
 }
