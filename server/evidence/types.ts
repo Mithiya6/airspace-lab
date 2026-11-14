@@ -15,6 +15,8 @@ export type CollectionRun = {
   aircraft: number
   stored: number
   error: string | null
+  altimeterPa: number | null
+  altimeterIcao: string | null
 }
 
 export type CellSeed = {

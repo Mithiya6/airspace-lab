@@ -18,12 +18,14 @@ import {
 
 const config = parseServerEnv({ TRAFFIC_PROVIDER: env.TRAFFIC_PROVIDER, AIRSPACE_PROVIDER: env.AIRSPACE_PROVIDER })
 const trafficProvider = createTrafficProvider(config.TRAFFIC_PROVIDER)
+const weatherProvider = createWeatherProvider(config.AIRSPACE_PROVIDER)
 const evidenceStore = d1Store(env.EVIDENCE_DB)
+const bayBounds = REGIONS.sfbay.dataBounds
 
 const app = createApp({
   trafficProvider,
   airportProvider: createAirportProvider(config.AIRSPACE_PROVIDER),
-  weatherProvider: createWeatherProvider(config.AIRSPACE_PROVIDER),
+  weatherProvider,
   airspaceProvider: createAirspaceProvider(config.AIRSPACE_PROVIDER),
   uasGridProvider: createUasGridProvider(config.AIRSPACE_PROVIDER),
   elevationProvider: createElevationProvider(config.AIRSPACE_PROVIDER),
@@ -40,10 +42,12 @@ const app = createApp({
 async function scheduled(controller: ScheduledController): Promise<void> {
   await collectEvidence({
     store: evidenceStore,
-    bounds: REGIONS.sfbay.dataBounds,
+    bounds: bayBounds,
     runAt: controller.scheduledTime,
     // getLowTraffic drops high aircraft before zod. Validating the whole feed exceeds the free-plan CPU limit.
-    getSnapshot: () => trafficProvider.getLowTraffic(REGIONS.sfbay.dataBounds, COLLECT_MAX_MSL_M),
+    getSnapshot: () => trafficProvider.getLowTraffic(bayBounds, COLLECT_MAX_MSL_M),
+    // Weather is cached 5 minutes in the provider; a miss must not fail the run.
+    getWeather: () => weatherProvider.getWeather(bayBounds),
     readCellIndex: () => env.API_CACHE.get(CELL_INDEX_KEY),
   })
 }

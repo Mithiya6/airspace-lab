@@ -11,8 +11,31 @@ export async function seedFixtureEvidence(store: EvidenceStore): Promise<void> {
   await store.upsertCells([
     { southWest: FIXTURE_EVIDENCE_CORNER, ceilingAglM: feetToMetres(50), groundMslM },
   ])
-  await store.saveRun({ runAt: observedAt, ok: true, aircraft: 2, stored: 2, error: null }, [
-    { observedAt, icao24: 'abc123', position: FIXTURE_EVIDENCE_POINT, altitudeM: groundMslM + feetToMetres(80) },
-    { observedAt, icao24: 'abc124', position: FIXTURE_EVIDENCE_POINT, altitudeM: groundMslM + feetToMetres(120) },
-  ])
+  await store.saveRun(
+    {
+      runAt: observedAt,
+      ok: true,
+      aircraft: 2,
+      stored: 2,
+      error: null,
+      altimeterPa: null,
+      altimeterIcao: null,
+    },
+    [
+      {
+        observedAt,
+        icao24: 'abc123',
+        position: FIXTURE_EVIDENCE_POINT,
+        altitudeM: groundMslM + feetToMetres(80),
+        altitudeQnhM: null,
+      },
+      {
+        observedAt,
+        icao24: 'abc124',
+        position: FIXTURE_EVIDENCE_POINT,
+        altitudeM: groundMslM + feetToMetres(120),
+        altitudeQnhM: null,
+      },
+    ],
+  )
 }

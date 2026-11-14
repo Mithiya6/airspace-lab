@@ -45,6 +45,9 @@ const noEvidence: LoadState<CeilingEvidence> = {
     windowEnd: 24 * 60 * 60 * 1000,
     minutesExpected: 1_440,
     minutesCollected: 1_440,
+    passesQnh: 0,
+    passesPressure: 0,
+    qnhIcao: null,
     cells: [],
   },
 }

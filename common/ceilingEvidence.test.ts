@@ -97,7 +97,13 @@ describe('toSightings', () => {
       observedAt,
     )
     expect(result).toEqual([
-      { observedAt, icao24: 'abc123', position: kept.position, altitudeM: kept.altitudeM },
+      {
+        observedAt,
+        icao24: 'abc123',
+        position: kept.position,
+        altitudeM: kept.altitudeM,
+        altitudeQnhM: null,
+      },
     ])
   })
 
@@ -130,6 +136,9 @@ describe('CeilingEvidence', () => {
     windowEnd: 60_000,
     minutesExpected: 1,
     minutesCollected: 1,
+    passesQnh: 0,
+    passesPressure: 2,
+    qnhIcao: null,
     cells: [cell],
   }
 
@@ -172,7 +181,7 @@ describe('toCandidatePasses', () => {
   const limit = groundMslM + ceilingAglM + STORE_MARGIN_M
 
   function sighting(altitudeM: number, position: LngLat = inside): Sighting {
-    return { observedAt: 1_700_000_000_000, icao24: 'abc123', position, altitudeM }
+    return { observedAt: 1_700_000_000_000, icao24: 'abc123', position, altitudeM, altitudeQnhM: null }
   }
 
   it('keeps a sighting exactly at the ceiling plus the 1,000 ft margin', () => {

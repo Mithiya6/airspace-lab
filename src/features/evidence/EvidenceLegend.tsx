@@ -1,4 +1,5 @@
 import type { CeilingEvidence } from '@common/ceilingEvidence.ts'
+import { heightSourceLabel } from '../../shared/evidenceHeightSource.ts'
 import { EVIDENCE_HEX, PASS_STEPS } from './style.ts'
 import { useCeilingEvidence } from './useCeilingEvidence.ts'
 
@@ -10,6 +11,12 @@ function coverageLine(evidence: CeilingEvidence): string {
   const collected = MINUTES.format(evidence.minutesCollected)
   const expected = MINUTES.format(evidence.minutesExpected)
   return `Last ${hours} h · data for ${collected} of ${expected} minutes · ADS-B only`
+}
+
+function heightLegendLine(evidence: CeilingEvidence | undefined): string {
+  if (evidence === undefined) return 'Pressure altitude (approx.).'
+  const label = heightSourceLabel(evidence)
+  return label === 'pressure altitude (approx.)' ? 'Pressure altitude (approx.).' : `${label}.`
 }
 
 export function EvidenceLegend() {
@@ -47,7 +54,7 @@ export function EvidenceLegend() {
       <p role="status" className={isError ? 'm-0 text-xs text-danger' : 'm-0 text-xs text-fg-muted'}>
         {status}
       </p>
-      <p className="m-0 text-xs text-fg-faint">Pressure altitude, so the height is approximate.</p>
+      <p className="m-0 text-xs text-fg-faint">{heightLegendLine(data)}</p>
     </figure>
   )
 }

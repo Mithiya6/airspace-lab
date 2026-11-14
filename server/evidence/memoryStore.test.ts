@@ -1,5 +1,7 @@
+import { correctedAltitudeM } from '@common/altitude.ts'
 import { PASS_BUCKET_MS, PASS_BUFFER_M, type Sighting } from '@common/ceilingEvidence.ts'
 import type { LngLat } from '@common/geo.ts'
+import { hectopascalsToPa } from '@common/units.ts'
 import { describe, expect, it } from 'vitest'
 import { memoryStore } from './memoryStore.ts'
 import type { CellSeed, CollectionRun } from './types.ts'
@@ -7,15 +9,30 @@ import type { CellSeed, CollectionRun } from './types.ts'
 const corner: LngLat = [-122.25835, 37.50834]
 const inside: LngLat = [-122.25418226, 37.51250615]
 const aligned = 1_700_000_000_000 - (1_700_000_000_000 % PASS_BUCKET_MS)
+const altimeterPa = hectopascalsToPa(1022)
 
 const cell: CellSeed = { southWest: corner, ceilingAglM: 100, groundMslM: 10 }
 
-function run(runAt: number, ok: boolean): CollectionRun {
-  return { runAt, ok, aircraft: 1, stored: ok ? 1 : 0, error: ok ? null : 'traffic fetch failed' }
+function run(runAt: number, ok: boolean, altimeter: { pa: number; icao: string } | null = null): CollectionRun {
+  return {
+    runAt,
+    ok,
+    aircraft: 1,
+    stored: ok ? 1 : 0,
+    error: ok ? null : 'traffic fetch failed',
+    altimeterPa: altimeter?.pa ?? null,
+    altimeterIcao: altimeter?.icao ?? null,
+  }
 }
 
-function pass(icao24: string, observedAt: number, altitudeM: number, position: LngLat = inside): Sighting {
-  return { icao24, observedAt, altitudeM, position }
+function pass(
+  icao24: string,
+  observedAt: number,
+  altitudeM: number,
+  position: LngLat = inside,
+  altitudeQnhM: number | null = null,
+): Sighting {
+  return { icao24, observedAt, altitudeM, position, altitudeQnhM }
 }
 
 describe('memoryStore', () => {
@@ -39,6 +56,39 @@ describe('memoryStore', () => {
       lowestAglM: 170,
       lastSeen: aligned + PASS_BUCKET_MS,
     })
+    expect(result.passesQnh).toBe(0)
+    expect(result.passesPressure).toBe(3)
+    expect(result.qnhIcao).toBeNull()
+  })
+
+  it('counts with QNH-corrected height at 1022 hPa and reports the station', async () => {
+    const store = memoryStore()
+    await store.upsertCells([cell])
+    // Pressure 150 m stays under the 500 ft pass buffer after the ~72 m QNH lift at 1022 hPa.
+    const pressureM = 150
+    const qnhM = correctedAltitudeM(pressureM, altimeterPa)
+    await store.saveRun(run(aligned, true, { pa: altimeterPa, icao: 'KSFO' }), [
+      pass('abc123', aligned, pressureM, inside, qnhM),
+    ])
+
+    const result = await store.aggregate(aligned, aligned + PASS_BUCKET_MS)
+    expect(result.cells).toHaveLength(1)
+    expect(result.cells[0]?.lowestAglM).toBeCloseTo(qnhM - cell.groundMslM)
+    expect(result.passesQnh).toBe(1)
+    expect(result.passesPressure).toBe(0)
+    expect(result.qnhIcao).toBe('KSFO')
+  })
+
+  it('falls back to pressure altitude when QNH is missing', async () => {
+    const store = memoryStore()
+    await store.upsertCells([cell])
+    await store.saveRun(run(aligned, true), [pass('abc123', aligned, 200)])
+
+    const result = await store.aggregate(aligned, aligned + PASS_BUCKET_MS)
+    expect(result.cells[0]?.lowestAglM).toBe(190)
+    expect(result.passesQnh).toBe(0)
+    expect(result.passesPressure).toBe(1)
+    expect(result.qnhIcao).toBeNull()
   })
 
   it('keeps a pass exactly at the ceiling plus the 500 ft buffer, and drops one metre above it', async () => {

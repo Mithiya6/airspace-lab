@@ -148,6 +148,9 @@ export const handlers = [
       windowEnd,
       minutesExpected: 1440,
       minutesCollected: 1440,
+      passesQnh: 0,
+      passesPressure: 0,
+      qnhIcao: null,
       cells: [],
     })
   }),

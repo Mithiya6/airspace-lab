@@ -170,6 +170,9 @@ export function createApp({
       windowEnd,
       minutesExpected: EVIDENCE_WINDOW_MS / 60_000,
       minutesCollected: aggregate.minutesCollected,
+      passesQnh: aggregate.passesQnh,
+      passesPressure: aggregate.passesPressure,
+      qnhIcao: aggregate.qnhIcao,
       cells: aggregate.cells,
     })
     return c.json(body)

@@ -7,6 +7,7 @@ import {
 } from '@common/ceilingEvidence.ts'
 import type { LngLat } from '@common/geo.ts'
 import { metresToFeet } from '@common/units.ts'
+import { heightSourceLabel } from '../../shared/evidenceHeightSource.ts'
 import type { LoadState } from '../../shared/loadState.ts'
 
 const MIN_COVERAGE = 0.8
@@ -41,10 +42,13 @@ function passesText(passes: number, aircraft: number, ceilingFt: string): string
   return `${passesLabel} by ${aircraftLabel} no higher than ${BUFFER_FT} ft above the ${ceilingFt} ft drone ceiling`
 }
 
-function lowestText(lowestAglM: number): string {
+// Drop the pressure caveat only when every pass in the window used QNH.
+function lowestText(lowestAglM: number, allQnh: boolean): string {
   const lowestFt = metresToFeet(lowestAglM)
   if (lowestFt < NEAR_GROUND_FT) {
-    return 'lowest reading near or below ground level (pressure altitude, not corrected for local pressure)'
+    return allQnh
+      ? 'lowest reading near or below ground level'
+      : 'lowest reading near or below ground level (pressure altitude, not corrected for local pressure)'
   }
   return `lowest about ${feet.format(lowestFt)} ft above ground`
 }
@@ -64,7 +68,7 @@ export function CellEvidence({ point, evidence }: CellEvidenceProps) {
       <CellEvidenceBody point={point} evidence={evidence} />
       {evidence.status === 'ready' && (
         <p className="m-0 text-xs text-fg-faint">
-          ADS-B only · heights approximate (pressure altitude) · evidence, not a ruling
+          ADS-B only · {heightSourceLabel(evidence.data)} · evidence, not a ruling
         </p>
       )}
     </section>
@@ -79,6 +83,7 @@ function CellEvidenceBody({ point, evidence }: CellEvidenceProps) {
   const quiet = coverageEnough(evidence.data)
     ? 'No low passes recorded here in the last 24 h'
     : 'Not enough data yet'
+  const allQnh = evidence.data.passesQnh > 0 && evidence.data.passesPressure === 0
 
   return (
     <div className="flex flex-col gap-0.5">
@@ -86,7 +91,7 @@ function CellEvidenceBody({ point, evidence }: CellEvidenceProps) {
       {cell ? (
         <>
           <p className="m-0">{passesText(cell.passes, cell.aircraft, feet.format(metresToFeet(cell.ceilingAglM)))}</p>
-          <p className="m-0">{lowestText(cell.lowestAglM)}</p>
+          <p className="m-0">{lowestText(cell.lowestAglM, allQnh)}</p>
         </>
       ) : (
         <p className="m-0">{quiet}</p>

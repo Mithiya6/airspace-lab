@@ -29,7 +29,10 @@ export type Sighting = {
   observedAt: number
   icao24: string
   position: LngLat
+  // Pressure altitude (metres). Always stored; candidate filtering uses this.
   altitudeM: number
+  // QNH-corrected MSL when a METAR was available at collect time; else null.
+  altitudeQnhM: number | null
 }
 
 export function toSightings(snapshot: TrafficSnapshot, bounds: Bounds, observedAt: number): Sighting[] {
@@ -43,6 +46,7 @@ export function toSightings(snapshot: TrafficSnapshot, bounds: Bounds, observedA
       icao24: aircraft.icao24,
       position: aircraft.position,
       altitudeM: aircraft.altitudeM,
+      altitudeQnhM: null,
     })
   }
   return sightings
@@ -112,6 +116,9 @@ export const CeilingEvidence = z
     windowEnd: z.number().int().nonnegative(),
     minutesExpected: z.number().int().nonnegative(),
     minutesCollected: z.number().int().nonnegative(),
+    passesQnh: z.number().int().nonnegative(),
+    passesPressure: z.number().int().nonnegative(),
+    qnhIcao: z.string().max(8).nullable(),
     cells: z.array(CeilingEvidenceCell).max(20_000),
   })
   .refine((evidence) => evidence.windowEnd >= evidence.windowStart, 'window ends before it starts')
@@ -120,5 +127,12 @@ export type CeilingEvidence = z.infer<typeof CeilingEvidence>
 
 export type EvidenceAggregate = {
   minutesCollected: number
+  passesQnh: number
+  passesPressure: number
+  qnhIcao: string | null
   cells: CeilingEvidenceCell[]
+}
+
+export function sightingHeightM(sighting: Pick<Sighting, 'altitudeM' | 'altitudeQnhM'>): number {
+  return sighting.altitudeQnhM ?? sighting.altitudeM
 }

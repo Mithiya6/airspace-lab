@@ -18,7 +18,12 @@ const cell: CeilingEvidenceCell = {
   lastSeen: 1_700_000_000_000,
 }
 
-function evidence(minutesCollected: number, cells: CeilingEvidenceCell[] = []): LoadState<CeilingEvidence> {
+function evidence(
+  minutesCollected: number,
+  cells: CeilingEvidenceCell[] = [],
+  height: { passesQnh?: number; passesPressure?: number; qnhIcao?: string | null } = {},
+): LoadState<CeilingEvidence> {
+  const firstCell = cells[0]
   return {
     status: 'ready',
     data: {
@@ -27,6 +32,9 @@ function evidence(minutesCollected: number, cells: CeilingEvidenceCell[] = []): 
       windowEnd: 24 * 60 * 60 * 1000,
       minutesExpected: 1_440,
       minutesCollected,
+      passesQnh: height.passesQnh ?? 0,
+      passesPressure: height.passesPressure ?? (firstCell === undefined ? 0 : firstCell.passes),
+      qnhIcao: height.qnhIcao ?? null,
       cells,
     },
   }
@@ -43,7 +51,31 @@ describe('CellEvidence', () => {
       screen.getByText('6 low passes by 4 manned aircraft no higher than 500 ft above the 200 ft drone ceiling'),
     ).toBeInTheDocument()
     expect(screen.getByText('lowest about 350 ft above ground')).toBeInTheDocument()
-    expect(screen.getByText('ADS-B only · heights approximate (pressure altitude) · evidence, not a ruling')).toBeInTheDocument()
+    expect(screen.getByText('ADS-B only · pressure altitude (approx.) · evidence, not a ruling')).toBeInTheDocument()
+  })
+
+  it('names the QNH station when every pass used a corrected height', () => {
+    render(
+      <CellEvidence
+        point={inside}
+        evidence={evidence(1_380, [cell], { passesQnh: 6, passesPressure: 0, qnhIcao: 'KSFO' })}
+      />,
+    )
+    expect(screen.getByText('ADS-B only · Heights corrected with QNH from KSFO · evidence, not a ruling')).toBeInTheDocument()
+  })
+
+  it('states both counts when the window mixes QNH and pressure passes', () => {
+    render(
+      <CellEvidence
+        point={inside}
+        evidence={evidence(1_380, [cell], { passesQnh: 4, passesPressure: 2, qnhIcao: 'KSFO' })}
+      />,
+    )
+    expect(
+      screen.getByText(
+        'ADS-B only · 4 of 6 passes corrected with QNH from KSFO; the rest pressure altitude (approx.) · evidence, not a ruling',
+      ),
+    ).toBeInTheDocument()
   })
 
   it('does not show a height for readings near or below the ground', () => {
@@ -59,6 +91,37 @@ describe('CellEvidence', () => {
 
     render(<CellEvidence point={inside} evidence={evidence(1_380, [{ ...cell, lowestAglM: feetToMetres(50) }])} />)
     expect(screen.getByText('lowest about 50 ft above ground')).toBeInTheDocument()
+  })
+
+  it('keeps the near-ground pressure caveat when any pass in the window is uncorrected', () => {
+    render(
+      <CellEvidence
+        point={inside}
+        evidence={evidence(
+          1_380,
+          [{ ...cell, lowestAglM: feetToMetres(10) }],
+          { passesQnh: 4, passesPressure: 2, qnhIcao: 'KSFO' },
+        )}
+      />,
+    )
+    expect(
+      screen.getByText('lowest reading near or below ground level (pressure altitude, not corrected for local pressure)'),
+    ).toBeInTheDocument()
+  })
+
+  it('drops the near-ground pressure caveat only when every pass used QNH', () => {
+    render(
+      <CellEvidence
+        point={inside}
+        evidence={evidence(
+          1_380,
+          [{ ...cell, lowestAglM: feetToMetres(10) }],
+          { passesQnh: 6, passesPressure: 0, qnhIcao: 'KSFO' },
+        )}
+      />,
+    )
+    expect(screen.getByText('lowest reading near or below ground level')).toBeInTheDocument()
+    expect(screen.queryByText(/not corrected for local pressure/)).not.toBeInTheDocument()
   })
 
   it('says there were no low passes only when coverage is at least 80%', () => {

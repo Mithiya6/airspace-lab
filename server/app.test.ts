@@ -259,11 +259,27 @@ describe('BFF', () => {
     const observedAt = Date.now() - 60_000
     await evidenceStore.upsertCells([{ southWest: corner, ceilingAglM: 100, groundMslM: 10 }])
     await evidenceStore.saveRun(
-      { runAt: observedAt, ok: true, aircraft: 1, stored: 1, error: null },
-      [{ observedAt, icao24: 'abc123', position: inside, altitudeM: 200 }],
+      {
+        runAt: observedAt,
+        ok: true,
+        aircraft: 1,
+        stored: 1,
+        error: null,
+        altimeterPa: null,
+        altimeterIcao: null,
+      },
+      [{ observedAt, icao24: 'abc123', position: inside, altitudeM: 200, altitudeQnhM: null }],
     )
     await evidenceStore.saveRun(
-      { runAt: observedAt - 60_000, ok: false, aircraft: 0, stored: 0, error: 'traffic fetch failed' },
+      {
+        runAt: observedAt - 60_000,
+        ok: false,
+        aircraft: 0,
+        stored: 0,
+        error: 'traffic fetch failed',
+        altimeterPa: null,
+        altimeterIcao: null,
+      },
       [],
     )
 

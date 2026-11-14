@@ -1,6 +1,8 @@
 import type { TrafficSnapshot } from '@common/aircraft.ts'
-import { parseCellIndex, toCandidatePasses, toSightings, type CellIndex } from '@common/ceilingEvidence.ts'
-import type { Bounds } from '@common/geo.ts'
+import { correctedAltitudeM, nearestAltimeter, type AltimeterReading } from '@common/altitude.ts'
+import { parseCellIndex, toCandidatePasses, toSightings, type CellIndex, type Sighting } from '@common/ceilingEvidence.ts'
+import type { Bounds, LngLat } from '@common/geo.ts'
+import type { WeatherSnapshot } from '@common/weather.ts'
 import { DuplicateRunError, type EvidenceStore } from './types.ts'
 
 const MAX_ERROR_CHARS = 500
@@ -18,6 +20,7 @@ export type CollectInput = {
   bounds: Bounds
   runAt: number
   getSnapshot: () => Promise<TrafficSnapshot>
+  getWeather: () => Promise<WeatherSnapshot>
   readCellIndex: () => Promise<string | null>
 }
 
@@ -27,21 +30,33 @@ export async function collectEvidence(input: CollectInput): Promise<void> {
     const snapshot = await input.getSnapshot()
     const sightings = toSightings(snapshot, input.bounds, input.runAt)
     const candidates = toCandidatePasses(sightings, cellIndex)
+    const reading = await readAltimeter(input.getWeather, input.bounds, input.runAt)
+    const stored = withQnh(candidates, reading)
     await input.store.saveRun(
       {
         runAt: input.runAt,
         ok: true,
         aircraft: snapshot.aircraft.length,
-        stored: candidates.length,
+        stored: stored.length,
         error: null,
+        altimeterPa: reading?.altimeterPa ?? null,
+        altimeterIcao: reading?.icao ?? null,
       },
-      candidates,
+      stored,
     )
   } catch (error) {
     if (error instanceof DuplicateRunError) return
     try {
       await input.store.saveRun(
-        { runAt: input.runAt, ok: false, aircraft: 0, stored: 0, error: errorText(error) },
+        {
+          runAt: input.runAt,
+          ok: false,
+          aircraft: 0,
+          stored: 0,
+          error: errorText(error),
+          altimeterPa: null,
+          altimeterIcao: null,
+        },
         [],
       )
     } catch (recordError) {
@@ -49,6 +64,32 @@ export async function collectEvidence(input: CollectInput): Promise<void> {
       throw recordError
     }
   }
+}
+
+async function readAltimeter(
+  getWeather: CollectInput['getWeather'],
+  bounds: Bounds,
+  runAt: number,
+): Promise<AltimeterReading | null> {
+  try {
+    const weather = await getWeather()
+    return nearestAltimeter(boundsCentre(bounds), weather.metars, runAt)
+  } catch {
+    // Weather is optional for collection: keep pressure altitude and continue.
+    return null
+  }
+}
+
+function withQnh(sightings: readonly Sighting[], reading: AltimeterReading | null): Sighting[] {
+  if (reading === null) return sightings.map((sighting) => ({ ...sighting, altitudeQnhM: null }))
+  return sightings.map((sighting) => ({
+    ...sighting,
+    altitudeQnhM: correctedAltitudeM(sighting.altitudeM, reading.altimeterPa),
+  }))
+}
+
+function boundsCentre([[west, south], [east, north]]: Bounds): LngLat {
+  return [(west + east) / 2, (south + north) / 2]
 }
 
 async function loadCellIndex(readCellIndex: CollectInput['readCellIndex']): Promise<CellIndex> {

@@ -16,21 +16,40 @@ SELECT
   c.ceiling_agl_m AS ceiling_agl_m,
   COUNT(DISTINCT s.icao24 || ':' || CAST(s.observed_at / ? AS INTEGER)) AS passes,
   COUNT(DISTINCT s.icao24) AS aircraft,
-  MIN(s.altitude_m - c.ground_msl_m) AS lowest_agl_m,
+  MIN(COALESCE(s.altitude_qnh_m, s.altitude_m) - c.ground_msl_m) AS lowest_agl_m,
   MAX(s.observed_at) AS last_seen
 FROM sightings AS s
 INNER JOIN cells AS c ON c.cell_key = s.cell_key
 WHERE s.observed_at >= ?
   AND s.observed_at < ?
-  AND (s.altitude_m - c.ground_msl_m) <= (c.ceiling_agl_m + ?)
+  AND (COALESCE(s.altitude_qnh_m, s.altitude_m) - c.ground_msl_m) <= (c.ceiling_agl_m + ?)
 GROUP BY c.cell_key
 ORDER BY c.cell_key
+`.trim()
+
+const PASS_SOURCE_SQL = `
+SELECT
+  COUNT(DISTINCT CASE WHEN s.altitude_qnh_m IS NOT NULL THEN s.icao24 || ':' || CAST(s.observed_at / ? AS INTEGER) END) AS passes_qnh,
+  COUNT(DISTINCT CASE WHEN s.altitude_qnh_m IS NULL THEN s.icao24 || ':' || CAST(s.observed_at / ? AS INTEGER) END) AS passes_pressure
+FROM sightings AS s
+INNER JOIN cells AS c ON c.cell_key = s.cell_key
+WHERE s.observed_at >= ?
+  AND s.observed_at < ?
+  AND (COALESCE(s.altitude_qnh_m, s.altitude_m) - c.ground_msl_m) <= (c.ceiling_agl_m + ?)
 `.trim()
 
 const COVERAGE_SQL = `
 SELECT COUNT(*) AS minutes
 FROM collection_runs
 WHERE ok = 1 AND run_at >= ? AND run_at < ?
+`.trim()
+
+const QNH_ICAO_SQL = `
+SELECT altimeter_icao AS icao
+FROM collection_runs
+WHERE ok = 1 AND run_at >= ? AND run_at < ? AND altimeter_icao IS NOT NULL
+ORDER BY run_at DESC
+LIMIT 1
 `.trim()
 
 const AggregateRow = z.object({
@@ -43,8 +62,17 @@ const AggregateRow = z.object({
   last_seen: z.number().int().nonnegative(),
 })
 
+const PassSourceRow = z.object({
+  passes_qnh: z.number().int().nonnegative(),
+  passes_pressure: z.number().int().nonnegative(),
+})
+
 const CoverageRow = z.object({
   minutes: z.number().int().nonnegative(),
+})
+
+const QnhIcaoRow = z.object({
+  icao: z.string(),
 })
 
 const UPSERT_CHUNK = 100
@@ -65,15 +93,31 @@ export function d1Store(db: D1Database): EvidenceStore {
       const statements = [
         db
           .prepare(
-            `INSERT INTO collection_runs (run_at, ok, aircraft, stored, error) VALUES (?, ?, ?, ?, ?)`,
+            `INSERT INTO collection_runs (run_at, ok, aircraft, stored, error, altimeter_pa, altimeter_icao) VALUES (?, ?, ?, ?, ?, ?, ?)`,
           )
-          .bind(run.runAt, run.ok ? 1 : 0, run.aircraft, run.stored, run.error),
+          .bind(
+            run.runAt,
+            run.ok ? 1 : 0,
+            run.aircraft,
+            run.stored,
+            run.error,
+            run.altimeterPa,
+            run.altimeterIcao,
+          ),
       ]
       for (const sighting of sightings) {
         statements.push(
           db
-            .prepare(`INSERT INTO sightings (observed_at, cell_key, icao24, altitude_m) VALUES (?, ?, ?, ?)`)
-            .bind(sighting.observedAt, cellKey(sighting.position), sighting.icao24, sighting.altitudeM),
+            .prepare(
+              `INSERT INTO sightings (observed_at, cell_key, icao24, altitude_m, altitude_qnh_m) VALUES (?, ?, ?, ?, ?)`,
+            )
+            .bind(
+              sighting.observedAt,
+              cellKey(sighting.position),
+              sighting.icao24,
+              sighting.altitudeM,
+              sighting.altitudeQnhM,
+            ),
         )
       }
       try {
@@ -94,15 +138,27 @@ export function d1Store(db: D1Database): EvidenceStore {
     async aggregate(windowStart, windowEnd) {
       const results = await db.batch([
         db.prepare(AGGREGATE_SQL).bind(PASS_BUCKET_MS, windowStart, windowEnd, PASS_BUFFER_M),
+        db.prepare(PASS_SOURCE_SQL).bind(PASS_BUCKET_MS, PASS_BUCKET_MS, windowStart, windowEnd, PASS_BUFFER_M),
         db.prepare(COVERAGE_SQL).bind(windowStart, windowEnd),
+        db.prepare(QNH_ICAO_SQL).bind(windowStart, windowEnd),
       ])
       const cellResult = results[0]
-      const coverageResult = results[1]
-      if (!cellResult || !coverageResult) throw new Error('D1 aggregate returned fewer results than statements')
+      const passSourceResult = results[1]
+      const coverageResult = results[2]
+      const qnhIcaoResult = results[3]
+      if (!cellResult || !passSourceResult || !coverageResult || !qnhIcaoResult) {
+        throw new Error('D1 aggregate returned fewer results than statements')
+      }
       const coverage = z.array(CoverageRow).parse(coverageResult.results)[0]
       if (!coverage) throw new Error('D1 coverage query returned no row')
+      const passSource = z.array(PassSourceRow).parse(passSourceResult.results)[0]
+      if (!passSource) throw new Error('D1 pass-source query returned no row')
+      const qnhIcao = z.array(QnhIcaoRow).parse(qnhIcaoResult.results)[0]?.icao ?? null
       const aggregated: EvidenceAggregate = {
         minutesCollected: coverage.minutes,
+        passesQnh: passSource.passes_qnh,
+        passesPressure: passSource.passes_pressure,
+        qnhIcao,
         cells: z.array(AggregateRow).parse(cellResult.results).map((row) =>
           CeilingEvidenceCell.parse({
             southWest: [row.west, row.south],
