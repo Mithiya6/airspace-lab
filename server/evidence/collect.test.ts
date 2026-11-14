@@ -1,10 +1,9 @@
 import { TrafficSnapshot } from '@common/aircraft.ts'
-import { correctedAltitudeM } from '@common/altitude.ts'
+import { correctedAltitudeM, type AltimeterReading } from '@common/altitude.ts'
 import { cellKey, STORE_MARGIN_M, type Sighting } from '@common/ceilingEvidence.ts'
 import type { LngLat } from '@common/geo.ts'
 import { REGIONS } from '@common/regions.ts'
 import { hectopascalsToPa } from '@common/units.ts'
-import type { WeatherSnapshot } from '@common/weather.ts'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { CELL_INDEX_TTL_MS, clearCellIndexCache, collectEvidence } from './collect.ts'
 import { memoryStore } from './memoryStore.ts'
@@ -35,34 +34,10 @@ function snapshot(altitudes: number[], positions: LngLat[] = []): TrafficSnapsho
   })
 }
 
-function weatherAt(observedAt: number, pressurePa = altimeterPa): WeatherSnapshot {
-  return {
-    fetchedAt: new Date(observedAt).toISOString(),
-    metars: [
-      {
-        icao: 'KSFO',
-        observedAt: new Date(observedAt).toISOString(),
-        position: [-122.3656, 37.6196],
-        windDirDeg: null,
-        windSpeedMs: null,
-        windGustMs: null,
-        visibilityM: null,
-        visibilityAtLeast: false,
-        altimeterPa: pressurePa,
-        temperatureC: null,
-        dewpointC: null,
-        clouds: [],
-        verticalVisibilityM: null,
-        weather: null,
-        flightCategory: 'VFR',
-        raw: 'METAR KSFO',
-      },
-    ],
-  }
-}
+const ksfo: AltimeterReading = { altimeterPa, icao: 'KSFO' }
 
-function noWeather(): Promise<WeatherSnapshot> {
-  return Promise.reject(new Error('Aviation Weather responded 502'))
+function noAltimeter(): Promise<AltimeterReading | null> {
+  return Promise.resolve(null)
 }
 
 function recordingStore(): EvidenceStore & { runs: CollectionRun[]; saved: Sighting[][] } {
@@ -88,21 +63,21 @@ describe('collectEvidence', () => {
     clearCellIndexCache()
   })
 
-  it('records a failed run when the cell index is missing, and does not fetch traffic or weather', async () => {
+  it('records a failed run when the cell index is missing, and does not fetch traffic or the altimeter', async () => {
     const store = recordingStore()
     const getSnapshot = vi.fn(() => Promise.resolve(snapshot([100])))
-    const getWeather = vi.fn(noWeather)
+    const getAltimeter = vi.fn(noAltimeter)
     await collectEvidence({
       store,
       bounds,
       runAt,
       getSnapshot,
-      getWeather,
+      getAltimeter,
       readCellIndex: () => Promise.resolve(null),
     })
 
     expect(getSnapshot).not.toHaveBeenCalled()
-    expect(getWeather).not.toHaveBeenCalled()
+    expect(getAltimeter).not.toHaveBeenCalled()
     expect(store.runs).toEqual([
       {
         runAt,
@@ -125,7 +100,7 @@ describe('collectEvidence', () => {
       bounds,
       runAt,
       getSnapshot,
-      getWeather: noWeather,
+      getAltimeter: noAltimeter,
       readCellIndex: () => Promise.resolve('{"bad":[-1,1]}'),
     })
 
@@ -145,7 +120,7 @@ describe('collectEvidence', () => {
       bounds,
       runAt,
       getSnapshot: () => Promise.reject(new Error('adsb.lol responded 502')),
-      getWeather: () => Promise.resolve(weatherAt(runAt)),
+      getAltimeter: () => Promise.resolve(ksfo),
       readCellIndex: () => Promise.resolve('{}'),
     })
 
@@ -166,7 +141,7 @@ describe('collectEvidence', () => {
       bounds,
       runAt,
       getSnapshot: () => Promise.resolve(snapshot([limit, limit + 1, limit], [inside, inside, elsewhere])),
-      getWeather: noWeather,
+      getAltimeter: noAltimeter,
       readCellIndex: () => Promise.resolve(JSON.stringify({ [cellKey(inside)]: [cell.ceilingAglM, cell.groundMslM] })),
     })
 
@@ -192,7 +167,7 @@ describe('collectEvidence', () => {
       bounds,
       runAt,
       getSnapshot: () => Promise.resolve(snapshot([pressureM])),
-      getWeather: () => Promise.resolve(weatherAt(runAt, altimeterPa)),
+      getAltimeter: () => Promise.resolve(ksfo),
       readCellIndex: () => Promise.resolve(JSON.stringify({ [cellKey(inside)]: [cell.ceilingAglM, cell.groundMslM] })),
     })
 
@@ -212,14 +187,31 @@ describe('collectEvidence', () => {
     ])
   })
 
-  it('keeps pressure-only sightings when weather is down', async () => {
+  it('skips the altimeter when a run has no candidates', async () => {
+    const store = recordingStore()
+    const getAltimeter = vi.fn(() => Promise.resolve(ksfo))
+    const tooHigh = cell.groundMslM + cell.ceilingAglM + STORE_MARGIN_M + 1
+    await collectEvidence({
+      store,
+      bounds,
+      runAt,
+      getSnapshot: () => Promise.resolve(snapshot([tooHigh])),
+      getAltimeter,
+      readCellIndex: () => Promise.resolve(JSON.stringify({ [cellKey(inside)]: [cell.ceilingAglM, cell.groundMslM] })),
+    })
+
+    expect(getAltimeter).not.toHaveBeenCalled()
+    expect(store.runs[0]).toMatchObject({ ok: true, stored: 0, altimeterPa: null, altimeterIcao: null })
+  })
+
+  it('keeps pressure-only sightings when the altimeter source throws', async () => {
     const store = recordingStore()
     await collectEvidence({
       store,
       bounds,
       runAt,
       getSnapshot: () => Promise.resolve(snapshot([100])),
-      getWeather: noWeather,
+      getAltimeter: () => Promise.reject(new Error('KV unavailable')),
       readCellIndex: () => Promise.resolve(JSON.stringify({ [cellKey(inside)]: [cell.ceilingAglM, cell.groundMslM] })),
     })
 
@@ -235,7 +227,7 @@ describe('collectEvidence', () => {
       bounds,
       runAt,
       getSnapshot: () => Promise.resolve(snapshot([100])),
-      getWeather: noWeather,
+      getAltimeter: noAltimeter,
       readCellIndex: () => Promise.resolve(JSON.stringify({ [cellKey(inside)]: [cell.ceilingAglM, cell.groundMslM] })),
     }
     await collectEvidence(input)
@@ -255,9 +247,8 @@ describe('collectEvidence', () => {
         Promise.resolve(JSON.stringify({ [cellKey(inside)]: [cell.ceilingAglM, cell.groundMslM] })),
       )
       const getSnapshot = vi.fn(() => Promise.resolve(snapshot([100])))
-      const getWeather = vi.fn(noWeather)
       const store = recordingStore()
-      const base = { store, bounds, getSnapshot, getWeather, readCellIndex }
+      const base = { store, bounds, getSnapshot, getAltimeter: noAltimeter, readCellIndex }
 
       await collectEvidence({ ...base, runAt })
       await collectEvidence({ ...base, runAt: runAt + 60_000 })

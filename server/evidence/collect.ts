@@ -1,8 +1,7 @@
 import type { TrafficSnapshot } from '@common/aircraft.ts'
-import { correctedAltitudeM, nearestAltimeter, type AltimeterReading } from '@common/altitude.ts'
+import { correctedAltitudeM, type AltimeterReading } from '@common/altitude.ts'
 import { parseCellIndex, toCandidatePasses, toSightings, type CellIndex, type Sighting } from '@common/ceilingEvidence.ts'
-import type { Bounds, LngLat } from '@common/geo.ts'
-import type { WeatherSnapshot } from '@common/weather.ts'
+import type { Bounds } from '@common/geo.ts'
 import { DuplicateRunError, type EvidenceStore } from './types.ts'
 
 const MAX_ERROR_CHARS = 500
@@ -20,7 +19,7 @@ export type CollectInput = {
   bounds: Bounds
   runAt: number
   getSnapshot: () => Promise<TrafficSnapshot>
-  getWeather: () => Promise<WeatherSnapshot>
+  getAltimeter: (runAt: number) => Promise<AltimeterReading | null>
   readCellIndex: () => Promise<string | null>
 }
 
@@ -30,7 +29,8 @@ export async function collectEvidence(input: CollectInput): Promise<void> {
     const snapshot = await input.getSnapshot()
     const sightings = toSightings(snapshot, input.bounds, input.runAt)
     const candidates = toCandidatePasses(sightings, cellIndex)
-    const reading = await readAltimeter(input.getWeather, input.bounds, input.runAt)
+    // Nothing to correct on an empty run, so skip the altimeter work.
+    const reading = candidates.length > 0 ? await readAltimeter(input.getAltimeter, input.runAt) : null
     const stored = withQnh(candidates, reading)
     await input.store.saveRun(
       {
@@ -67,15 +67,13 @@ export async function collectEvidence(input: CollectInput): Promise<void> {
 }
 
 async function readAltimeter(
-  getWeather: CollectInput['getWeather'],
-  bounds: Bounds,
+  getAltimeter: CollectInput['getAltimeter'],
   runAt: number,
 ): Promise<AltimeterReading | null> {
   try {
-    const weather = await getWeather()
-    return nearestAltimeter(boundsCentre(bounds), weather.metars, runAt)
+    return await getAltimeter(runAt)
   } catch {
-    // Weather is optional for collection: keep pressure altitude and continue.
+    // The altimeter is optional for collection: keep pressure altitude and continue.
     return null
   }
 }
@@ -86,10 +84,6 @@ function withQnh(sightings: readonly Sighting[], reading: AltimeterReading | nul
     ...sighting,
     altitudeQnhM: correctedAltitudeM(sighting.altitudeM, reading.altimeterPa),
   }))
-}
-
-function boundsCentre([[west, south], [east, north]]: Bounds): LngLat {
-  return [(west + east) / 2, (south + north) / 2]
 }
 
 async function loadCellIndex(readCellIndex: CollectInput['readCellIndex']): Promise<CellIndex> {

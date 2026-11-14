@@ -3,6 +3,7 @@ import { REGIONS } from '@common/regions.ts'
 import { env } from 'cloudflare:workers'
 import { createApp } from './app.ts'
 import { parseServerEnv } from './env.ts'
+import { createAltimeterSource } from './evidence/altimeter.ts'
 import { collectEvidence } from './evidence/collect.ts'
 import { d1Store } from './evidence/d1Store.ts'
 import {
@@ -21,6 +22,14 @@ const trafficProvider = createTrafficProvider(config.TRAFFIC_PROVIDER)
 const weatherProvider = createWeatherProvider(config.AIRSPACE_PROVIDER)
 const evidenceStore = d1Store(env.EVIDENCE_DB)
 const bayBounds = REGIONS.sfbay.dataBounds
+const getAltimeter = createAltimeterSource({
+  bounds: bayBounds,
+  getWeather: () => weatherProvider.getWeather(bayBounds),
+  cache: {
+    get: (key) => env.API_CACHE.get(key),
+    put: (key, value, ttlSeconds) => env.API_CACHE.put(key, value, { expirationTtl: ttlSeconds }),
+  },
+})
 
 const app = createApp({
   trafficProvider,
@@ -46,8 +55,7 @@ async function scheduled(controller: ScheduledController): Promise<void> {
     runAt: controller.scheduledTime,
     // getLowTraffic drops high aircraft before zod. Validating the whole feed exceeds the free-plan CPU limit.
     getSnapshot: () => trafficProvider.getLowTraffic(bayBounds, COLLECT_MAX_MSL_M),
-    // Weather is cached 5 minutes in the provider; a miss must not fail the run.
-    getWeather: () => weatherProvider.getWeather(bayBounds),
+    getAltimeter,
     readCellIndex: () => env.API_CACHE.get(CELL_INDEX_KEY),
   })
 }
