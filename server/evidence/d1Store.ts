@@ -3,11 +3,11 @@ import {
   CeilingEvidenceCell,
   PASS_BUCKET_MS,
   PASS_BUFFER_M,
-  cellKey,
   cellKeyFromCorner,
   type EvidenceAggregate,
 } from '@common/ceilingEvidence.ts'
-import { DuplicateRunError, type CellSeed, type EvidenceStore } from './types.ts'
+import { saveRun as insertRun } from './d1Collect.ts'
+import { type CellSeed, type EvidenceStore } from './types.ts'
 
 const AGGREGATE_SQL = `
 SELECT
@@ -90,42 +90,7 @@ ON CONFLICT(cell_key) DO UPDATE SET
 export function d1Store(db: D1Database): EvidenceStore {
   return {
     async saveRun(run, sightings) {
-      const statements = [
-        db
-          .prepare(
-            `INSERT INTO collection_runs (run_at, ok, aircraft, stored, error, altimeter_pa, altimeter_icao) VALUES (?, ?, ?, ?, ?, ?, ?)`,
-          )
-          .bind(
-            run.runAt,
-            run.ok ? 1 : 0,
-            run.aircraft,
-            run.stored,
-            run.error,
-            run.altimeterPa,
-            run.altimeterIcao,
-          ),
-      ]
-      for (const sighting of sightings) {
-        statements.push(
-          db
-            .prepare(
-              `INSERT INTO sightings (observed_at, cell_key, icao24, altitude_m, altitude_qnh_m) VALUES (?, ?, ?, ?, ?)`,
-            )
-            .bind(
-              sighting.observedAt,
-              cellKey(sighting.position),
-              sighting.icao24,
-              sighting.altitudeM,
-              sighting.altitudeQnhM,
-            ),
-        )
-      }
-      try {
-        await db.batch(statements)
-      } catch (error) {
-        if (error instanceof Error && error.message.includes('UNIQUE constraint failed')) throw new DuplicateRunError(run.runAt)
-        throw error
-      }
+      await insertRun(db, run, sightings)
     },
 
     async upsertCells(cells) {

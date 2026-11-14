@@ -1,8 +1,9 @@
 import { z } from 'zod'
 import { Latitude, Longitude } from './geo.ts'
 import { feetToMetres } from './units.ts'
+import { UAS_CELL_DEG } from './uasCell.ts'
 
-export const UAS_CELL_DEG = 30 / 3600
+export { UAS_CELL_DEG }
 
 const MAX_CEILING_M = feetToMetres(400)
 

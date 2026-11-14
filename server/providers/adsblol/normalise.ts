@@ -3,6 +3,8 @@ import { type Bounds, isInBounds } from '@common/geo.ts'
 import { feetPerMinuteToMps, feetToMetres, knotsToMps } from '@common/units.ts'
 import { z } from 'zod'
 
+export { isRawLowTraffic } from './rawLow.ts'
+
 const MAX_POSITION_AGE_S = 60
 
 export const RawAircraft = z.object({
@@ -27,25 +29,6 @@ export const RawResponse = z.object({
   now: z.number(),
   ac: z.array(z.unknown()).max(20_000),
 })
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
-
-// Cheap reject for the cron. toAircraftList runs zod, and most aircraft are above the collection limit.
-export function isRawLowTraffic(item: unknown, bounds: Bounds, maxAltitudeM: number): boolean {
-  if (!isRecord(item)) return false
-  const altitudeFt = item.alt_baro
-  if (typeof altitudeFt !== 'number' || !Number.isFinite(altitudeFt) || feetToMetres(altitudeFt) > maxAltitudeM) {
-    return false
-  }
-  const lat = item.lat
-  const lon = item.lon
-  if (typeof lat !== 'number' || typeof lon !== 'number' || !Number.isFinite(lat) || !Number.isFinite(lon)) {
-    return false
-  }
-  return isInBounds([lon, lat], bounds)
-}
 
 function textOrNull(value: string | null | undefined): string | null {
   const trimmed = value?.trim()

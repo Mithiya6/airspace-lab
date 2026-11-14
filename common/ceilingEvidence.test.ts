@@ -192,4 +192,20 @@ describe('toCandidatePasses', () => {
     const elsewhere: LngLat = [-122, 37.5]
     expect(toCandidatePasses([sighting(limit + 1), sighting(limit, elsewhere)], index)).toEqual([])
   })
+
+  it('matches a full cell index when only the run’s keys are present', () => {
+    const elsewhere: LngLat = [-122, 37.5]
+    const full: CellIndex = {
+      ...index,
+      [cellKey(elsewhere)]: [30, 10],
+      '999:999': [0, 0],
+    }
+    const keyed: CellIndex = {
+      [cellKey(inside)]: [ceilingAglM, groundMslM],
+      [cellKey(elsewhere)]: [30, 10],
+    }
+    const sightings = [sighting(limit), sighting(20, elsewhere)]
+    expect(toCandidatePasses(sightings, keyed)).toEqual(toCandidatePasses(sightings, full))
+  })
 })
+

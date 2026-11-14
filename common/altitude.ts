@@ -1,5 +1,11 @@
-import { distanceM, type LngLat } from './geo.ts'
-import type { Metar } from './weather.ts'
+import { distanceM, type LngLat } from './geoMath.ts'
+
+export type AltimeterSample = {
+  icao: string
+  position: LngLat
+  altimeterPa: number | null
+  observedAt: string
+}
 
 export const STANDARD_PRESSURE_PA = 101_325
 
@@ -29,7 +35,7 @@ export function mslAltitudeM(pressureAltitudeM: number | null, reading: Altimete
 
 export function nearestAltimeter(
   point: LngLat,
-  metars: readonly Metar[],
+  metars: readonly AltimeterSample[],
   now: number | Date,
   { maxAgeMin = 90, maxDistanceKm = 60 }: NearestAltimeterOptions = {},
 ): AltimeterReading | null {

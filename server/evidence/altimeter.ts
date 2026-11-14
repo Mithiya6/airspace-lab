@@ -1,6 +1,5 @@
-import { nearestAltimeter, type AltimeterReading } from '@common/altitude.ts'
-import type { Bounds, LngLat } from '@common/geo.ts'
-import type { WeatherSnapshot } from '@common/weather.ts'
+import { nearestAltimeter, type AltimeterReading, type AltimeterSample } from '@common/altitude.ts'
+import type { Bounds, LngLat } from '@common/geoMath.ts'
 
 export const ALTIMETER_KEY = 'evidence:altimeter:v1'
 // METARs change about once an hour. One refresh per 10 minutes is ~144 KV writes a day (free plan: 1,000).
@@ -16,7 +15,7 @@ export type AltimeterCache = {
 
 export type AltimeterSourceInput = {
   bounds: Bounds
-  getWeather: () => Promise<WeatherSnapshot>
+  readSamples: () => Promise<readonly AltimeterSample[]>
   cache: AltimeterCache
 }
 
@@ -28,16 +27,16 @@ type CachedAltimeter = {
 
 // The cron Worker often starts cold, so a memory cache misses and every run pays for the METAR fetch and
 // parse. KV is shared by all instances: most runs read one small value and do no weather work at all.
-export function createAltimeterSource({ bounds, getWeather, cache }: AltimeterSourceInput) {
+export function createAltimeterSource({ bounds, readSamples, cache }: AltimeterSourceInput) {
   const centre = boundsCentre(bounds)
 
   async function refresh(runAt: number): Promise<CachedAltimeter> {
     let reading: CachedAltimeter['reading'] = null
     try {
-      const weather = await getWeather()
-      const nearest = nearestAltimeter(centre, weather.metars, runAt, { maxAgeMin: ALTIMETER_MAX_AGE_MIN })
-      const metar = nearest && weather.metars.find((candidate) => candidate.icao === nearest.icao)
-      if (nearest && metar) reading = { ...nearest, observedAt: Date.parse(metar.observedAt) }
+      const samples = await readSamples()
+      const nearest = nearestAltimeter(centre, samples, runAt, { maxAgeMin: ALTIMETER_MAX_AGE_MIN })
+      const sample = nearest && samples.find((candidate) => candidate.icao === nearest.icao)
+      if (nearest && sample) reading = { ...nearest, observedAt: Date.parse(sample.observedAt) }
     } catch {
       // Weather is optional for collection: keep pressure altitude and continue.
     }

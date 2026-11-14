@@ -1,12 +1,15 @@
 // Prints one line per cron run of the deployed Worker, then min / median / max CPU time.
-// Usage: node scripts/cron-cpu.mjs [runs]   (default 15; one run a minute)
+// Usage: node scripts/cron-cpu.mjs [runs] [worker]   (default 15 runs; worker defaults to wrangler.jsonc)
+// Example: node scripts/cron-cpu.mjs 20 airspace-lab-cron
 import { spawn, spawnSync } from 'node:child_process'
 
 const wanted = Number(process.argv[2] ?? 15)
+const worker = process.argv[3]
 const cron = []
 const requests = new Map()
 
-const tail = spawn('npx', ['wrangler', 'tail', '--format', 'json'], { shell: true, stdio: ['ignore', 'pipe', 'inherit'] })
+const tailArgs = worker ? ['wrangler', 'tail', worker, '--format', 'json'] : ['wrangler', 'tail', '--format', 'json']
+const tail = spawn('npx', tailArgs, { shell: true, stdio: ['ignore', 'pipe', 'inherit'] })
 tail.stdout.setEncoding('utf8')
 
 let buffer = ''

@@ -1,6 +1,6 @@
+import type { AltimeterSample } from '@common/altitude.ts'
 import { REGIONS } from '@common/regions.ts'
 import { hectopascalsToPa } from '@common/units.ts'
-import type { WeatherSnapshot } from '@common/weather.ts'
 import { describe, expect, it, vi } from 'vitest'
 import {
   ALTIMETER_KEY,
@@ -15,30 +15,15 @@ const runAt = 1_762_531_200_000
 const altimeterPa = hectopascalsToPa(1022)
 const MINUTE = 60_000
 
-function weatherAt(observedAt: number, pressurePa = altimeterPa): WeatherSnapshot {
-  return {
-    fetchedAt: new Date(observedAt).toISOString(),
-    metars: [
-      {
-        icao: 'KSFO',
-        observedAt: new Date(observedAt).toISOString(),
-        position: [-122.3656, 37.6196],
-        windDirDeg: null,
-        windSpeedMs: null,
-        windGustMs: null,
-        visibilityM: null,
-        visibilityAtLeast: false,
-        altimeterPa: pressurePa,
-        temperatureC: null,
-        dewpointC: null,
-        clouds: [],
-        verticalVisibilityM: null,
-        weather: null,
-        flightCategory: 'VFR',
-        raw: 'METAR KSFO',
-      },
-    ],
-  }
+function samplesAt(observedAt: number, pressurePa = altimeterPa): readonly AltimeterSample[] {
+  return [
+    {
+      icao: 'KSFO',
+      observedAt: new Date(observedAt).toISOString(),
+      position: [-122.3656, 37.6196],
+      altimeterPa: pressurePa,
+    },
+  ]
 }
 
 function memoryCache(initial?: string): AltimeterCache & { values: Map<string, string>; put: ReturnType<typeof vi.fn> } {
@@ -55,59 +40,59 @@ function memoryCache(initial?: string): AltimeterCache & { values: Map<string, s
 }
 
 describe('createAltimeterSource', () => {
-  it('fetches weather on a miss, returns the nearest reading and stores it', async () => {
+  it('fetches samples on a miss, returns the nearest reading and stores it', async () => {
     const cache = memoryCache()
-    const getWeather = vi.fn(() => Promise.resolve(weatherAt(runAt - 20 * MINUTE)))
-    const getAltimeter = createAltimeterSource({ bounds, getWeather, cache })
+    const readSamples = vi.fn(() => Promise.resolve(samplesAt(runAt - 20 * MINUTE)))
+    const getAltimeter = createAltimeterSource({ bounds, readSamples, cache })
 
     expect(await getAltimeter(runAt)).toEqual({ altimeterPa, icao: 'KSFO' })
-    expect(getWeather).toHaveBeenCalledTimes(1)
+    expect(readSamples).toHaveBeenCalledTimes(1)
     expect(cache.put).toHaveBeenCalledTimes(1)
   })
 
-  it('does not fetch weather again while the stored reading is fresh', async () => {
+  it('does not fetch samples again while the stored reading is fresh', async () => {
     const cache = memoryCache()
-    const getWeather = vi.fn(() => Promise.resolve(weatherAt(runAt - 20 * MINUTE)))
-    const getAltimeter = createAltimeterSource({ bounds, getWeather, cache })
+    const readSamples = vi.fn(() => Promise.resolve(samplesAt(runAt - 20 * MINUTE)))
+    const getAltimeter = createAltimeterSource({ bounds, readSamples, cache })
 
     await getAltimeter(runAt)
     expect(await getAltimeter(runAt + ALTIMETER_REFRESH_MS - MINUTE)).toEqual({ altimeterPa, icao: 'KSFO' })
-    expect(getWeather).toHaveBeenCalledTimes(1)
+    expect(readSamples).toHaveBeenCalledTimes(1)
   })
 
   it('shares the reading with a new instance through the cache', async () => {
     const cache = memoryCache()
-    const first = createAltimeterSource({ bounds, getWeather: () => Promise.resolve(weatherAt(runAt)), cache })
+    const first = createAltimeterSource({ bounds, readSamples: () => Promise.resolve(samplesAt(runAt)), cache })
     await first(runAt)
 
-    const getWeather = vi.fn(() => Promise.resolve(weatherAt(runAt)))
-    const second = createAltimeterSource({ bounds, getWeather, cache })
+    const readSamples = vi.fn(() => Promise.resolve(samplesAt(runAt)))
+    const second = createAltimeterSource({ bounds, readSamples, cache })
     expect(await second(runAt + MINUTE)).toEqual({ altimeterPa, icao: 'KSFO' })
-    expect(getWeather).not.toHaveBeenCalled()
+    expect(readSamples).not.toHaveBeenCalled()
   })
 
   it('refreshes once the stored reading is 10 minutes old', async () => {
     const cache = memoryCache()
     const newer = hectopascalsToPa(1019)
-    const getWeather = vi
-      .fn<() => Promise<WeatherSnapshot>>()
-      .mockResolvedValueOnce(weatherAt(runAt))
-      .mockResolvedValueOnce(weatherAt(runAt + 5 * MINUTE, newer))
-    const getAltimeter = createAltimeterSource({ bounds, getWeather, cache })
+    const readSamples = vi
+      .fn<() => Promise<readonly AltimeterSample[]>>()
+      .mockResolvedValueOnce(samplesAt(runAt))
+      .mockResolvedValueOnce(samplesAt(runAt + 5 * MINUTE, newer))
+    const getAltimeter = createAltimeterSource({ bounds, readSamples, cache })
 
     await getAltimeter(runAt)
     expect(await getAltimeter(runAt + ALTIMETER_REFRESH_MS)).toEqual({ altimeterPa: newer, icao: 'KSFO' })
-    expect(getWeather).toHaveBeenCalledTimes(2)
+    expect(readSamples).toHaveBeenCalledTimes(2)
   })
 
   it('returns null and remembers the outage, so weather is not refetched every minute', async () => {
     const cache = memoryCache()
-    const getWeather = vi.fn(() => Promise.reject(new Error('Aviation Weather responded 502')))
-    const getAltimeter = createAltimeterSource({ bounds, getWeather, cache })
+    const readSamples = vi.fn(() => Promise.reject(new Error('Aviation Weather responded 502')))
+    const getAltimeter = createAltimeterSource({ bounds, readSamples, cache })
 
     expect(await getAltimeter(runAt)).toBeNull()
     expect(await getAltimeter(runAt + MINUTE)).toBeNull()
-    expect(getWeather).toHaveBeenCalledTimes(1)
+    expect(readSamples).toHaveBeenCalledTimes(1)
   })
 
   it('drops a stored reading whose METAR is older than 90 minutes', async () => {
@@ -115,7 +100,7 @@ describe('createAltimeterSource', () => {
     const observedAt = runAt - (ALTIMETER_MAX_AGE_MIN - 5) * MINUTE
     const getAltimeter = createAltimeterSource({
       bounds,
-      getWeather: () => Promise.resolve(weatherAt(observedAt)),
+      readSamples: () => Promise.resolve(samplesAt(observedAt)),
       cache,
     })
 
@@ -126,11 +111,11 @@ describe('createAltimeterSource', () => {
   it('treats an unreadable stored value as a miss', async () => {
     for (const stored of ['not json', '{"fetchedAt":"now"}', `{"fetchedAt":${runAt},"reading":{"icao":"KSFO"}}`]) {
       const cache = memoryCache(stored)
-      const getWeather = vi.fn(() => Promise.resolve(weatherAt(runAt)))
-      const getAltimeter = createAltimeterSource({ bounds, getWeather, cache })
+      const readSamples = vi.fn(() => Promise.resolve(samplesAt(runAt)))
+      const getAltimeter = createAltimeterSource({ bounds, readSamples, cache })
 
       expect(await getAltimeter(runAt)).toEqual({ altimeterPa, icao: 'KSFO' })
-      expect(getWeather).toHaveBeenCalledTimes(1)
+      expect(readSamples).toHaveBeenCalledTimes(1)
     }
   })
 
@@ -142,7 +127,7 @@ describe('createAltimeterSource', () => {
     const logged = vi.spyOn(console, 'error').mockImplementation(() => {})
     const getAltimeter = createAltimeterSource({
       bounds,
-      getWeather: () => Promise.resolve(weatherAt(runAt)),
+      readSamples: () => Promise.resolve(samplesAt(runAt)),
       cache,
     })
 

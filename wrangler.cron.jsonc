@@ -1,0 +1,20 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "airspace-lab-cron",
+  "main": "server/cronWorker.ts",
+  "tsconfig": "./tsconfig.worker.json",
+  "compatibility_date": "2026-10-15",
+  // Minute collector only. Deploy this Worker before clearing the trigger on the main Worker.
+  "workers_dev": false,
+  "triggers": { "crons": ["* * * * *"] },
+  "observability": { "enabled": true },
+  "kv_namespaces": [{ "binding": "API_CACHE", "id": "592d41cccf6c40c2ab6b30705d38c1a6" }],
+  "d1_databases": [
+    {
+      "binding": "EVIDENCE_DB",
+      "database_name": "airspace-evidence",
+      "database_id": "07f9c205-55c0-4ded-937a-341d4f4d6b5d",
+      "migrations_dir": "migrations"
+    }
+  ]
+}
