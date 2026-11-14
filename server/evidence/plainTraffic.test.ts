@@ -29,11 +29,13 @@ const recorded = {
   ],
 }
 
+const goodBody = { now: recorded.now, ac: recorded.ac }
+const observedAt = 1_700_000_000_000
+
 describe('plainLowSightings', () => {
   it('keeps the same sightings as getLowTraffic + toSightings on a recorded snapshot', async () => {
     const provider = createAdsbLolProvider({ fetch: () => Promise.resolve(Response.json(recorded)) })
     const low = await provider.getLowTraffic(BAY_AREA, COLLECT_MAX_MSL_M)
-    const observedAt = 1_700_000_000_000
 
     expect(plainLowSightings(recorded.ac, BAY_AREA, observedAt)).toEqual(toSightings(low, BAY_AREA, observedAt))
   })
@@ -43,13 +45,152 @@ describe('plainLowSightings', () => {
       now: recorded.now,
       ac: [...recorded.ac, { hex: 'a36670', lat: 'bad', lon: -122.2, alt_baro: 400 }],
     }
-    const result = await fetchPlainLowSightings(BAY_AREA, 1_700_000_000_000, () => Promise.resolve(Response.json(body)))
+    const result = await fetchPlainLowSightings(BAY_AREA, observedAt, {
+      fetch: () => Promise.resolve(Response.json(body)),
+    })
     expect(result.sightings.map((s) => s.icao24)).toEqual(['a36659', 'a3665a', 'a36662', 'a36661'])
   })
 
   it('throws UpstreamError when the body shape is wrong', async () => {
     await expect(
-      fetchPlainLowSightings(BAY_AREA, 1, () => Promise.resolve(Response.json({ hello: 'world' }))),
+      fetchPlainLowSightings(BAY_AREA, 1, { fetch: () => Promise.resolve(Response.json({ hello: 'world' })) }),
     ).rejects.toBeInstanceOf(UpstreamError)
+  })
+})
+
+describe('fetchPlainLowSightings retry', () => {
+  it('retries after 429 then succeeds', async () => {
+    const waits: number[] = []
+    let calls = 0
+    const result = await fetchPlainLowSightings(BAY_AREA, observedAt, {
+      fetch: () => {
+        calls += 1
+        if (calls === 1) return Promise.resolve(new Response('busy', { status: 429 }))
+        return Promise.resolve(Response.json(goodBody))
+      },
+      sleep: async (ms) => {
+        waits.push(ms)
+      },
+      jitterMs: () => 0,
+    })
+    expect(calls).toBe(2)
+    expect(waits).toEqual([3000])
+    expect(result.sightings.map((s) => s.icao24)).toEqual(['a36659', 'a3665a', 'a36662', 'a36661'])
+    expect(result.sightings.every((s) => s.observedAt === observedAt)).toBe(true)
+  })
+
+  it('retries after timeout/network (status 0) then succeeds', async () => {
+    let calls = 0
+    const result = await fetchPlainLowSightings(BAY_AREA, observedAt, {
+      fetch: () => {
+        calls += 1
+        if (calls === 1) return Promise.reject(new Error('network'))
+        return Promise.resolve(Response.json(goodBody))
+      },
+      sleep: async () => {},
+      jitterMs: () => 0,
+    })
+    expect(calls).toBe(2)
+    expect(result.sightings.map((s) => s.icao24)).toEqual(['a36659', 'a3665a', 'a36662', 'a36661'])
+  })
+
+  it('retries when the body read rejects after headers, then succeeds', async () => {
+    let calls = 0
+    const stalled = new Response('unused', { status: 200 })
+    Object.defineProperty(stalled, 'text', {
+      value: () => Promise.reject(new DOMException('The operation was aborted.', 'AbortError')),
+    })
+    const result = await fetchPlainLowSightings(BAY_AREA, observedAt, {
+      fetch: () => {
+        calls += 1
+        if (calls === 1) return Promise.resolve(stalled)
+        return Promise.resolve(Response.json(goodBody))
+      },
+      sleep: async () => {},
+      jitterMs: () => 0,
+    })
+    expect(calls).toBe(2)
+    expect(result.sightings.map((s) => s.icao24)).toEqual(['a36659', 'a3665a', 'a36662', 'a36661'])
+  })
+
+  it('rejects with the second error when both attempts fail', async () => {
+    let calls = 0
+    const waits: number[] = []
+    await expect(
+      fetchPlainLowSightings(BAY_AREA, observedAt, {
+        fetch: () => {
+          calls += 1
+          return Promise.resolve(new Response(`fail-${calls}`, { status: 503 }))
+        },
+        sleep: async (ms) => {
+          waits.push(ms)
+        },
+        jitterMs: () => 100,
+      }),
+    ).rejects.toMatchObject({
+      name: 'UpstreamError',
+      status: 503,
+      message: 'adsb.lol responded 503',
+    })
+    expect(calls).toBe(2)
+    expect(waits).toEqual([3100])
+  })
+
+  it('does not retry when the first success has a bad body shape', async () => {
+    let calls = 0
+    await expect(
+      fetchPlainLowSightings(BAY_AREA, observedAt, {
+        fetch: () => {
+          calls += 1
+          return Promise.resolve(Response.json({ hello: 'world' }))
+        },
+        sleep: async () => {
+          throw new Error('sleep should not run')
+        },
+      }),
+    ).rejects.toSatisfy(
+      (err: unknown) => err instanceof UpstreamError && err.status === undefined && err.message.includes('unexpected shape'),
+    )
+    expect(calls).toBe(1)
+  })
+
+  it('waits Retry-After seconds when 429 and Retry-After is ≤ 10', async () => {
+    const waits: number[] = []
+    let calls = 0
+    await fetchPlainLowSightings(BAY_AREA, observedAt, {
+      fetch: () => {
+        calls += 1
+        if (calls === 1) {
+          return Promise.resolve(new Response('busy', { status: 429, headers: { 'Retry-After': '2' } }))
+        }
+        return Promise.resolve(Response.json(goodBody))
+      },
+      sleep: async (ms) => {
+        waits.push(ms)
+      },
+      jitterMs: () => 999,
+    })
+    expect(calls).toBe(2)
+    expect(waits).toEqual([2000])
+  })
+
+  it('does not retry when 429 Retry-After is > 10', async () => {
+    let calls = 0
+    await expect(
+      fetchPlainLowSightings(BAY_AREA, observedAt, {
+        fetch: () => {
+          calls += 1
+          return Promise.resolve(new Response('busy', { status: 429, headers: { 'Retry-After': '120' } }))
+        },
+        sleep: async () => {
+          throw new Error('sleep should not run')
+        },
+      }),
+    ).rejects.toMatchObject({
+      name: 'UpstreamError',
+      status: 429,
+      retryAfterSec: 120,
+    })
+    expect(calls).toBe(1)
   })
 })

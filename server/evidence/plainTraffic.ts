@@ -7,11 +7,44 @@ import { UpstreamError } from '../providers/errors.ts'
 import { fetchJson } from '../providers/fetchJson.ts'
 
 const BASE_URL = 'https://api.adsb.lol'
-const TIMEOUT_MS = 8000
+const ATTEMPT1_TIMEOUT_MS = 5000
+const ATTEMPT2_TIMEOUT_MS = 8000
+const DEFAULT_RETRY_WAIT_MS = 3000
+const MAX_JITTER_MS = 500
+const MAX_RETRY_AFTER_SEC = 10
 const MAX_RESPONSE_BYTES = 5_000_000
 const MAX_SIGHTINGS = 5000
 const MAX_POSITION_AGE_S = 60
 const HEX = /^~?[0-9a-f]{6}$/
+
+export type FetchPlainLowOptions = {
+  fetch?: typeof fetch
+  sleep?: (ms: number) => Promise<void>
+  jitterMs?: () => number
+}
+
+function defaultSleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms))
+}
+
+function defaultJitterMs(): number {
+  return Math.floor(Math.random() * (MAX_JITTER_MS + 1))
+}
+
+function isRetriable(err: UpstreamError): boolean {
+  const { status } = err
+  return status === 0 || status === 429 || (status !== undefined && status >= 500)
+}
+
+/** Milliseconds to wait before retry, or null when the error must not be retried. */
+function retryWaitMs(err: UpstreamError, jitterMs: () => number): number | null {
+  if (!isRetriable(err)) return null
+  if (err.status === 429 && typeof err.retryAfterSec === 'number' && Number.isFinite(err.retryAfterSec)) {
+    if (err.retryAfterSec > MAX_RETRY_AFTER_SEC) return null
+    return err.retryAfterSec * 1000
+  }
+  return DEFAULT_RETRY_WAIT_MS + jitterMs()
+}
 
 export function plainLowSightings(recorded: readonly unknown[], bounds: Bounds, observedAt: number): Sighting[] {
   const sightings: Sighting[] = []
@@ -26,20 +59,38 @@ export function plainLowSightings(recorded: readonly unknown[], bounds: Bounds, 
 export async function fetchPlainLowSightings(
   bounds: Bounds,
   observedAt: number,
-  fetchImpl: typeof fetch = globalThis.fetch,
+  { fetch: fetchImpl = globalThis.fetch, sleep = defaultSleep, jitterMs = defaultJitterMs }: FetchPlainLowOptions = {},
 ): Promise<{ aircraft: number; sightings: Sighting[] }> {
   const { centre, radiusNm } = circleCovering(bounds)
   const [lng, lat] = centre
   const url = `${BASE_URL}/v2/point/${lat.toFixed(4)}/${lng.toFixed(4)}/${radiusNm}`
-  const json = await fetchJson(url, {
-    fetch: fetchImpl,
-    timeoutMs: TIMEOUT_MS,
-    maxBytes: MAX_RESPONSE_BYTES,
-    source: 'adsb.lol',
-  })
-  if (!isTrafficBody(json)) throw new UpstreamError('adsb.lol response has an unexpected shape')
-  const sightings = plainLowSightings(json.ac, bounds, observedAt)
-  return { aircraft: sightings.length, sightings }
+
+  let lastError: unknown
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const timeoutMs = attempt === 0 ? ATTEMPT1_TIMEOUT_MS : ATTEMPT2_TIMEOUT_MS
+    try {
+      const json = await fetchJson(url, {
+        fetch: fetchImpl,
+        timeoutMs,
+        maxBytes: MAX_RESPONSE_BYTES,
+        source: 'adsb.lol',
+      })
+      if (!isTrafficBody(json)) throw new UpstreamError('adsb.lol response has an unexpected shape')
+      const sightings = plainLowSightings(json.ac, bounds, observedAt)
+      return { aircraft: sightings.length, sightings }
+    } catch (err) {
+      lastError = err
+      if (attempt === 0 && err instanceof UpstreamError) {
+        const waitMs = retryWaitMs(err, jitterMs)
+        if (waitMs !== null) {
+          await sleep(waitMs)
+          continue
+        }
+      }
+      throw err
+    }
+  }
+  throw lastError
 }
 
 function sightingFrom(item: unknown, bounds: Bounds, observedAt: number): Sighting | null {
