@@ -1,4 +1,4 @@
-import { CELL_INDEX_KEY } from '@common/ceilingEvidence.ts'
+import { CELL_INDEX_KEY, COLLECT_MAX_MSL_M } from '@common/ceilingEvidence.ts'
 import { REGIONS } from '@common/regions.ts'
 import { env } from 'cloudflare:workers'
 import { createApp } from './app.ts'
@@ -42,7 +42,8 @@ async function scheduled(controller: ScheduledController): Promise<void> {
     store: evidenceStore,
     bounds: REGIONS.sfbay.dataBounds,
     runAt: controller.scheduledTime,
-    getSnapshot: () => trafficProvider.getSnapshot(REGIONS.sfbay.dataBounds),
+    // getLowTraffic drops high aircraft before zod. Validating the whole feed exceeds the free-plan CPU limit.
+    getSnapshot: () => trafficProvider.getLowTraffic(REGIONS.sfbay.dataBounds, COLLECT_MAX_MSL_M),
     readCellIndex: () => env.API_CACHE.get(CELL_INDEX_KEY),
   })
 }

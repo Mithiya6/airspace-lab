@@ -37,9 +37,13 @@ const fixtures = {
 }
 const app = createApp(fixtures)
 
+function trafficWith(getSnapshot: TrafficProvider['getSnapshot']): TrafficProvider {
+  return { ...fixtureTrafficProvider, getSnapshot }
+}
+
 function appWith(getSnapshot: TrafficProvider['getSnapshot']) {
   vi.spyOn(console, 'error').mockImplementation(() => {})
-  return createApp({ ...fixtures, trafficProvider: { getSnapshot } })
+  return createApp({ ...fixtures, trafficProvider: trafficWith(getSnapshot) })
 }
 
 describe('BFF', () => {
@@ -63,7 +67,7 @@ describe('BFF', () => {
 
   it('GET /api/traffic asks the provider for the region’s bounds', async () => {
     const getSnapshot = vi.fn(fixtureTrafficProvider.getSnapshot)
-    await createApp({ ...fixtures, trafficProvider: { getSnapshot } }).request('/api/traffic?region=sfbay')
+    await createApp({ ...fixtures, trafficProvider: trafficWith(getSnapshot) }).request('/api/traffic?region=sfbay')
 
     expect(getSnapshot).toHaveBeenCalledWith([
       [-123.2, 36.9],
@@ -335,7 +339,7 @@ describe('BFF', () => {
 
   it('a client over the limit gets a 429 rate_limited with Retry-After', async () => {
     const getSnapshot = vi.fn(fixtureTrafficProvider.getSnapshot)
-    const limited = createApp({ ...fixtures, trafficProvider: { getSnapshot }, rateLimit: () => Promise.resolve(false) })
+    const limited = createApp({ ...fixtures, trafficProvider: trafficWith(getSnapshot), rateLimit: () => Promise.resolve(false) })
     const res = await limited.request('/api/traffic?region=sfbay')
 
     expect(res.status).toBe(429)

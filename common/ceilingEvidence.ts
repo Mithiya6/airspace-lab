@@ -48,9 +48,37 @@ export function toSightings(snapshot: TrafficSnapshot, bounds: Bounds, observedA
   return sightings
 }
 
-export const CellIndex = z.record(z.string(), z.tuple([z.number().nonnegative(), z.number().nonnegative()]))
+export type CellIndex = Record<string, [number, number]>
 
-export type CellIndex = z.infer<typeof CellIndex>
+function isCellIndexRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
+function isNonNegativePair(value: unknown): value is [number, number] {
+  if (!Array.isArray(value) || value.length !== 2) return false
+  const [ceiling, ground] = value
+  return (
+    typeof ceiling === 'number' &&
+    typeof ground === 'number' &&
+    Number.isFinite(ceiling) &&
+    Number.isFinite(ground) &&
+    ceiling >= 0 &&
+    ground >= 0
+  )
+}
+
+// A plain walk, not zod. The cron reads this on a cold isolate, and validating every cell with zod costs several milliseconds.
+export function parseCellIndex(value: unknown): CellIndex {
+  if (!isCellIndexRecord(value)) throw new Error('cell index is not an object of finite, non-negative pairs')
+  const index: CellIndex = {}
+  for (const [key, entry] of Object.entries(value)) {
+    if (!isNonNegativePair(entry)) {
+      throw new Error(`cell index entry ${key} is not a pair of finite, non-negative numbers`)
+    }
+    index[key] = entry
+  }
+  return index
+}
 
 export function toCandidatePasses(sightings: readonly Sighting[], cellIndex: CellIndex): Sighting[] {
   const kept: Sighting[] = []

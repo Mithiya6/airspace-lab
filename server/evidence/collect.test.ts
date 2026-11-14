@@ -72,6 +72,24 @@ describe('collectEvidence', () => {
     expect(store.saved).toEqual([[]])
   })
 
+  it('records a failed run when a cell index entry is not a pair, and does not fetch traffic', async () => {
+    const store = recordingStore()
+    const getSnapshot = vi.fn(() => Promise.resolve(snapshot([100])))
+    await collectEvidence({
+      store,
+      bounds,
+      runAt,
+      getSnapshot,
+      readCellIndex: () => Promise.resolve('{"bad":[-1,1]}'),
+    })
+
+    expect(getSnapshot).not.toHaveBeenCalled()
+    expect(store.runs[0]).toMatchObject({
+      ok: false,
+      error: 'cell index entry bad is not a pair of finite, non-negative numbers',
+    })
+  })
+
   it('records a failed run when the traffic fetch throws', async () => {
     const store = recordingStore()
     await collectEvidence({

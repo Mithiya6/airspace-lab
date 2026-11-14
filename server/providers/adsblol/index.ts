@@ -1,11 +1,11 @@
-import { TrafficSnapshot } from '@common/aircraft.ts'
+import type { Aircraft, TrafficSnapshot } from '@common/aircraft.ts'
 import type { Bounds, LngLat } from '@common/geo.ts'
 import { metresToNauticalMiles } from '@common/units.ts'
 import { UpstreamError } from '../errors.ts'
 import { fetchJson } from '../fetchJson.ts'
 import { createPromiseCache } from '../promiseCache.ts'
 import type { TrafficProvider } from '../TrafficProvider.ts'
-import { RawResponse, toAircraftList } from './normalise.ts'
+import { isRawLowTraffic, RawResponse, toAircraftList } from './normalise.ts'
 
 const BASE_URL = 'https://api.adsb.lol'
 const MAX_RADIUS_NM = 250
@@ -34,6 +34,14 @@ export function circleCovering([[west, south], [east, north]]: Bounds): { centre
   return { centre, radiusNm: Math.min(radiusNm, MAX_RADIUS_NM) }
 }
 
+function toTrafficSnapshot(timeMs: number, aircraft: readonly Aircraft[]): TrafficSnapshot {
+  return {
+    time: new Date(timeMs).toISOString(),
+    source: 'adsblol',
+    aircraft: aircraft.slice(0, MAX_AIRCRAFT),
+  }
+}
+
 export function createAdsbLolProvider({
   fetch = globalThis.fetch,
   timeoutMs = 8000,
@@ -42,7 +50,7 @@ export function createAdsbLolProvider({
 }: AdsbLolOptions = {}): TrafficProvider {
   const cached = createPromiseCache<TrafficSnapshot>({ ttlMs: cacheMs, now })
 
-  async function fetchSnapshot(bounds: Bounds): Promise<TrafficSnapshot> {
+  async function fetchRaw(bounds: Bounds): Promise<{ now: number; ac: unknown[] }> {
     const { centre, radiusNm } = circleCovering(bounds)
     const [lng, lat] = centre
     const url = `${BASE_URL}/v2/point/${lat.toFixed(4)}/${lng.toFixed(4)}/${radiusNm}`
@@ -50,15 +58,23 @@ export function createAdsbLolProvider({
     const json = await fetchJson(url, { fetch, timeoutMs, maxBytes: MAX_RESPONSE_BYTES, source: 'adsb.lol' })
     const body = RawResponse.safeParse(json)
     if (!body.success) throw new UpstreamError('adsb.lol response has an unexpected shape')
-
-    return TrafficSnapshot.parse({
-      time: new Date(body.data.now).toISOString(),
-      source: 'adsblol',
-      aircraft: toAircraftList(body.data.ac, bounds).slice(0, MAX_AIRCRAFT),
-    })
+    return body.data
   }
 
   return {
-    getSnapshot: (bounds) => cached(JSON.stringify(bounds), () => fetchSnapshot(bounds)),
+    getSnapshot: (bounds) =>
+      cached(`all:${JSON.stringify(bounds)}`, async () => {
+        const data = await fetchRaw(bounds)
+        return toTrafficSnapshot(data.now, toAircraftList(data.ac, bounds))
+      }),
+    getLowTraffic: (bounds, maxAltitudeM) =>
+      cached(`low:${maxAltitudeM}:${JSON.stringify(bounds)}`, async () => {
+        const data = await fetchRaw(bounds)
+        const low: unknown[] = []
+        for (const item of data.ac) {
+          if (isRawLowTraffic(item, bounds, maxAltitudeM)) low.push(item)
+        }
+        return toTrafficSnapshot(data.now, toAircraftList(low, bounds))
+      }),
   }
 }

@@ -1,5 +1,5 @@
 import type { TrafficSnapshot } from '@common/aircraft.ts'
-import { CellIndex, toCandidatePasses, toSightings } from '@common/ceilingEvidence.ts'
+import { parseCellIndex, toCandidatePasses, toSightings, type CellIndex } from '@common/ceilingEvidence.ts'
 import type { Bounds } from '@common/geo.ts'
 import { DuplicateRunError, type EvidenceStore } from './types.ts'
 
@@ -58,7 +58,7 @@ async function loadCellIndex(readCellIndex: CollectInput['readCellIndex']): Prom
   }
   const raw = await readCellIndex()
   if (raw === null) throw new Error('cell index missing')
-  const index = CellIndex.parse(parseJson(raw))
+  const index = parseCellIndex(parseJson(raw))
   cellIndexCache = { index, loadedAt: now }
   return index
 }

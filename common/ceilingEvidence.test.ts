@@ -9,6 +9,7 @@ import {
   STORE_MARGIN_M,
   cellKey,
   cellKeyFromCorner,
+  parseCellIndex,
   toCandidatePasses,
   toSightings,
   type CellIndex,
@@ -142,6 +143,24 @@ describe('CeilingEvidence', () => {
     expect(CeilingEvidence.safeParse({ ...valid, cells: [{ ...cell, passes: 0 }] }).success).toBe(false)
     expect(CeilingEvidence.safeParse({ ...valid, cells: [{ ...cell, passes: 1.5 }] }).success).toBe(false)
     expect(CeilingEvidence.safeParse({ ...valid, cells: [{ ...cell, passes: 1, aircraft: 2 }] }).success).toBe(false)
+  })
+})
+
+describe('parseCellIndex', () => {
+  it('accepts an object of finite, non-negative pairs', () => {
+    expect(parseCellIndex({ '-14670:4490': [0, 4.5], '-14671:4501': [15.24, 0] })).toEqual({
+      '-14670:4490': [0, 4.5],
+      '-14671:4501': [15.24, 0],
+    })
+  })
+
+  it('rejects a value that is not pairs of finite, non-negative numbers', () => {
+    expect(() => parseCellIndex(null)).toThrow(/cell index is not an object/)
+    expect(() => parseCellIndex([])).toThrow(/cell index is not an object/)
+    expect(() => parseCellIndex({ a: [1] })).toThrow(/cell index entry a/)
+    expect(() => parseCellIndex({ a: [-1, 0] })).toThrow(/cell index entry a/)
+    expect(() => parseCellIndex({ a: [Number.POSITIVE_INFINITY, 0] })).toThrow(/cell index entry a/)
+    expect(() => parseCellIndex({ a: ['0', 1] })).toThrow(/cell index entry a/)
   })
 })
 
