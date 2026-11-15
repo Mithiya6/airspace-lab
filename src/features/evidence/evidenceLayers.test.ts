@@ -8,8 +8,8 @@ import { EVIDENCE_HEX, PASS_STEPS, passStep } from './style.ts'
 
 const corner: LngLat = [-122.25835, 37.50834]
 
-function cell(passes: number, southWest: LngLat = corner): EvidenceSquare {
-  return { southWest, passes }
+function cell(otherPasses: number, southWest: LngLat = corner): EvidenceSquare {
+  return { southWest, otherPasses }
 }
 
 function fillLayer(cells: EvidenceSquare[]) {
@@ -21,7 +21,7 @@ function fillLayer(cells: EvidenceSquare[]) {
 const info = { index: 0, data: [] as EvidenceSquare[], target: [] as number[] }
 
 describe('createEvidenceLayers', () => {
-  it('maps pass counts onto the four opacity steps and skips a cell with none', () => {
+  it('maps otherPasses onto the four opacity steps and skips a cell with none', () => {
     const drawn = [cell(1), cell(3), cell(9), cell(10)]
     const fill = fillLayer([cell(0), ...drawn])
     const color = fill.props.getFillColor
@@ -31,9 +31,14 @@ describe('createEvidenceLayers', () => {
     expect(fill.props.pickable).toBe(false)
     drawn.forEach((square, index) => {
       const step = PASS_STEPS[index]
-      expect(passStep(square.passes)).toBe(step)
+      expect(passStep(square.otherPasses)).toBe(step)
       expect(color(square, { ...info, index })).toEqual(hexToRgba(EVIDENCE_HEX, Math.round((step?.fillAlpha ?? 0) * 255)))
     })
+  })
+
+  it('does not draw a cell that only has surface passes', () => {
+    const fill = fillLayer([{ southWest: corner, otherPasses: 0 }])
+    expect(fill.props.data).toEqual([])
   })
 
   it('rebuilds the 30″ square from the south-west corner', () => {

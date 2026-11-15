@@ -2,6 +2,7 @@ import {
   CeilingEvidenceCell,
   PASS_BUCKET_MS,
   PASS_BUFFER_M,
+  SURFACE_AGL_M,
   cellKey,
   cellKeyFromCorner,
   sightingHeightM,
@@ -23,10 +24,14 @@ type Group = {
   cellKey: string
   southWest: CellSeed['southWest']
   ceilingAglM: number
+  nearAirport: string | null
   passKeys: Set<string>
+  surfacePassKeys: Set<string>
   aircraft: Set<string>
   lowestAglM: number
   lastSeen: number
+  /** Lowest AGL seen for each pass key in this cell. */
+  passLowestAglM: Map<string, number>
 }
 
 function compareKey(a: string, b: string): number {
@@ -82,10 +87,13 @@ export function memoryStore(): EvidenceStore {
             cellKey: cell.cellKey,
             southWest: cell.southWest,
             ceilingAglM: cell.ceilingAglM,
+            nearAirport: cell.nearAirport,
             passKeys: new Set([passKey]),
+            surfacePassKeys: new Set(),
             aircraft: new Set([sighting.icao24]),
             lowestAglM: height,
             lastSeen: sighting.observedAt,
+            passLowestAglM: new Map([[passKey, height]]),
           })
           continue
         }
@@ -93,6 +101,14 @@ export function memoryStore(): EvidenceStore {
         group.aircraft.add(sighting.icao24)
         if (height < group.lowestAglM) group.lowestAglM = height
         if (sighting.observedAt > group.lastSeen) group.lastSeen = sighting.observedAt
+        const prior = group.passLowestAglM.get(passKey)
+        if (prior === undefined || height < prior) group.passLowestAglM.set(passKey, height)
+      }
+
+      for (const group of groups.values()) {
+        for (const [passKey, lowest] of group.passLowestAglM) {
+          if (group.nearAirport !== null && lowest < SURFACE_AGL_M) group.surfacePassKeys.add(passKey)
+        }
       }
 
       let qnhIcao: string | null = null
@@ -104,23 +120,34 @@ export function memoryStore(): EvidenceStore {
         }
       }
 
+      const minuteKeys = new Set<number>()
+      for (const run of runs) {
+        if (!run.ok || run.runAt < windowStart || run.runAt >= windowEnd) continue
+        minuteKeys.add(Math.floor(run.runAt / 60_000))
+      }
+
       const aggregated: EvidenceAggregate = {
-        minutesCollected: runs.filter((run) => run.ok && run.runAt >= windowStart && run.runAt < windowEnd).length,
+        minutesCollected: minuteKeys.size,
         passesQnh: qnhPasses.size,
         passesPressure: pressurePasses.size,
         qnhIcao,
         cells: [...groups.values()]
           .sort((a, b) => compareKey(a.cellKey, b.cellKey))
-          .map((group) =>
-            CeilingEvidenceCell.parse({
+          .map((group) => {
+            const surfacePasses = group.surfacePassKeys.size
+            const passes = group.passKeys.size
+            return CeilingEvidenceCell.parse({
               southWest: group.southWest,
               ceilingAglM: group.ceilingAglM,
-              passes: group.passKeys.size,
+              passes,
+              surfacePasses,
+              otherPasses: passes - surfacePasses,
               aircraft: group.aircraft.size,
               lowestAglM: group.lowestAglM,
               lastSeen: group.lastSeen,
-            }),
-          ),
+              nearAirport: group.nearAirport,
+            })
+          }),
       }
       return aggregated
     },

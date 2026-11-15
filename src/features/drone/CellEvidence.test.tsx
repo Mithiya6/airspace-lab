@@ -13,9 +13,12 @@ const cell: CeilingEvidenceCell = {
   southWest: corner,
   ceilingAglM: feetToMetres(200),
   passes: 6,
+  surfacePasses: 0,
+  otherPasses: 6,
   aircraft: 4,
   lowestAglM: feetToMetres(350),
   lastSeen: 1_700_000_000_000,
+  nearAirport: null,
 }
 
 function evidence(
@@ -52,6 +55,46 @@ describe('CellEvidence', () => {
     ).toBeInTheDocument()
     expect(screen.getByText('lowest about 350 ft above ground')).toBeInTheDocument()
     expect(screen.getByText('ADS-B only · pressure altitude (approx.) · evidence, not a ruling')).toBeInTheDocument()
+    expect(screen.queryByText(/Near .+ means the centre/)).not.toBeInTheDocument()
+  })
+
+  it('states near-airfield low passes as below 200 ft, not as a landing verdict', () => {
+    const near: CeilingEvidenceCell = {
+      ...cell,
+      passes: 6,
+      surfacePasses: 2,
+      otherPasses: 4,
+      nearAirport: 'KSFO',
+    }
+    render(<CellEvidence point={inside} evidence={evidence(1_380, [near])} />)
+
+    expect(
+      screen.getByText(
+        '6 low passes by 4 manned aircraft no higher than 500 ft above the 200 ft drone ceiling, of which 2 were below 200 ft near KSFO (landing or departing traffic)',
+      ),
+    ).toBeInTheDocument()
+    expect(
+      screen.getByText(
+        'Near KSFO means the centre of this grid square is within range of the airfield. Ground height is approximate.',
+      ),
+    ).toBeInTheDocument()
+  })
+
+  it('uses singular wording for one surface pass', () => {
+    const near: CeilingEvidenceCell = {
+      ...cell,
+      passes: 1,
+      surfacePasses: 1,
+      otherPasses: 0,
+      aircraft: 1,
+      nearAirport: 'KSQL',
+    }
+    render(<CellEvidence point={inside} evidence={evidence(1_380, [near])} />)
+    expect(
+      screen.getByText(
+        '1 low pass by 1 manned aircraft no higher than 500 ft above the 200 ft drone ceiling, of which 1 was below 200 ft near KSQL (landing or departing traffic)',
+      ),
+    ).toBeInTheDocument()
   })
 
   it('names the QNH station when every pass used a corrected height', () => {

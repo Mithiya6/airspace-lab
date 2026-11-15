@@ -1,13 +1,16 @@
 import { writeFile } from 'node:fs/promises'
 import { pathToFileURL } from 'node:url'
+import type { Airport } from '@common/airports.ts'
 import { cellKeyFromCorner } from '@common/ceilingEvidence.ts'
 import type { LngLat } from '@common/geo.ts'
+import { distanceM } from '@common/geoMath.ts'
 import { REGIONS } from '@common/regions.ts'
 import { UAS_CELL_DEG, type UasCell, type UasGrid } from '@common/uas.ts'
+import { nauticalMilesToMetres } from '@common/units.ts'
 import { z } from 'zod'
 import { UpstreamError } from '../server/providers/errors.ts'
 import { fetchJson } from '../server/providers/fetchJson.ts'
-import { createUasGridProvider } from '../server/providers/index.ts'
+import { createAirportProvider, createUasGridProvider } from '../server/providers/index.ts'
 
 const ELEVATION_URL = 'https://api.open-meteo.com/v1/elevation'
 const ELEVATION_BATCH = 100
@@ -15,6 +18,14 @@ const ELEVATION_TIMEOUT_MS = 30_000
 const ELEVATION_MAX_BYTES = 100_000
 const ELEVATION_PAUSE_MS = 12_000
 const MAX_GROUND_MSL_M = 9000
+
+/** Airport reference-point radius for tagging a cell centre as near that field. */
+export const AIRPORT_NEAR_NM = 2
+/** Heliport / seaplane pad radius — tight so hospital pads do not tag city traffic. */
+export const PAD_NEAR_NM = 0.3
+
+const AIRPORT_NEAR_M = nauticalMilesToMetres(AIRPORT_NEAR_NM)
+const PAD_NEAR_M = nauticalMilesToMetres(PAD_NEAR_NM)
 
 const SQL_PATH = new URL('../seed-cells.sql', import.meta.url)
 const INDEX_PATH = new URL('../cells-index.json', import.meta.url)
@@ -24,6 +35,7 @@ export type SeedCell = {
   southWest: LngLat
   ceilingAglM: number
   groundMslM: number
+  nearAirport: string | null
 }
 
 export function cellCentre([west, south]: LngLat): LngLat {
@@ -62,12 +74,39 @@ export function groundFromElevation(metres: number): number {
   return Math.max(0, metres)
 }
 
-export function toSeedCell(cell: UasCell, groundMslM: number): SeedCell {
+export function nearRadiusM(kind: Airport['kind']): number {
+  return kind === 'airport' ? AIRPORT_NEAR_M : PAD_NEAR_M
+}
+
+/** Label stored on the cell: ICAO when present (e.g. KSFO), else the FAA ident. */
+export function airfieldLabel(airport: Airport): string {
+  return airport.icao ?? airport.ident
+}
+
+/** Nearest operational field within its kind radius of the cell centre; else null. */
+export function nearAirportIdent(centre: LngLat, airports: readonly Airport[]): string | null {
+  let best: { label: string; distanceM: number } | null = null
+  for (const airport of airports) {
+    if (!airport.operational) continue
+    const distance = distanceM(centre, airport.position)
+    if (distance > nearRadiusM(airport.kind)) continue
+    if (best !== null && distance >= best.distanceM) continue
+    best = { label: airfieldLabel(airport), distanceM: distance }
+  }
+  return best?.label ?? null
+}
+
+export function toSeedCell(
+  cell: UasCell,
+  groundMslM: number,
+  nearAirport: string | null = null,
+): SeedCell {
   return {
     cellKey: cellKeyFromCorner(cell.southWest),
     southWest: cell.southWest,
     ceilingAglM: cell.ceilingAglM,
     groundMslM,
+    nearAirport,
   }
 }
 
@@ -77,8 +116,15 @@ export function toSeedSql(cells: readonly SeedCell[]): string {
     .sort((a, b) => compareKey(a.cellKey, b.cellKey))
     .map((cell) => {
       const [west, south] = cell.southWest
-      const values = [sqlKey(cell.cellKey), sqlNumber(west), sqlNumber(south), sqlNumber(cell.ceilingAglM), sqlNumber(cell.groundMslM)]
-      return `INSERT OR REPLACE INTO cells (cell_key, west, south, ceiling_agl_m, ground_msl_m) VALUES (${values.join(', ')});`
+      const values = [
+        sqlKey(cell.cellKey),
+        sqlNumber(west),
+        sqlNumber(south),
+        sqlNumber(cell.ceilingAglM),
+        sqlNumber(cell.groundMslM),
+        sqlNullableText(cell.nearAirport),
+      ]
+      return `INSERT OR REPLACE INTO cells (cell_key, west, south, ceiling_agl_m, ground_msl_m, near_airport) VALUES (${values.join(', ')});`
     })
   return lines.length === 0 ? '' : `${lines.join('\n')}\n`
 }
@@ -119,6 +165,12 @@ function sqlNumber(value: number): string {
 function sqlKey(key: string): string {
   if (!/^-?\d+:-?\d+$/.test(key)) throw new Error(`unexpected cell key ${key}`)
   return `'${key}'`
+}
+
+function sqlNullableText(value: string | null): string {
+  if (value === null) return 'NULL'
+  if (!/^[A-Z0-9]{1,4}$/.test(value)) throw new Error(`unexpected near_airport ident ${value}`)
+  return `'${value}'`
 }
 
 function delay(ms: number): Promise<void> {
@@ -172,10 +224,27 @@ async function loadGrid(): Promise<UasGrid> {
   }
 }
 
+async function loadAirports(): Promise<Airport[]> {
+  const provider = createAirportProvider('faa')
+  for (let attempt = 1; ; attempt++) {
+    try {
+      const snapshot = await provider.getAirports(REGIONS.sfbay.dataBounds)
+      return snapshot.airports
+    } catch (error) {
+      if (attempt === 4) throw error
+      console.log(`airports fetch failed, waiting ${attempt * 5}s`)
+      await delay(attempt * 5_000)
+    }
+  }
+}
+
 async function main(): Promise<void> {
   const grid = await loadGrid()
   console.log(`grid ${grid.cells.length} cells, effective ${grid.effective ?? 'unknown'}`)
   if (grid.cells.length === 0) throw new Error('FAA grid was empty')
+
+  const airports = await loadAirports()
+  console.log(`airports ${airports.filter((a) => a.operational).length} operational of ${airports.length}`)
 
   const heights = await elevationsFor(grid.cells)
   const seeds: SeedCell[] = []
@@ -183,12 +252,14 @@ async function main(): Promise<void> {
     const cell = grid.cells[i]
     const groundMslM = heights[i]
     if (cell === undefined || groundMslM === undefined) throw new Error('missing elevation for a cell')
-    seeds.push(toSeedCell(cell, groundMslM))
+    const nearAirport = nearAirportIdent(cellCentre(cell.southWest), airports)
+    seeds.push(toSeedCell(cell, groundMslM, nearAirport))
   }
 
+  const tagged = seeds.filter((cell) => cell.nearAirport !== null).length
   await writeFile(SQL_PATH, toSeedSql(seeds), 'utf8')
   await writeFile(INDEX_PATH, toCellIndex(seeds), 'utf8')
-  console.log(`wrote ${seeds.length} cells to seed-cells.sql and cells-index.json`)
+  console.log(`wrote ${seeds.length} cells (${tagged} near an airfield) to seed-cells.sql and cells-index.json`)
 }
 
 function isDirectRun(): boolean {

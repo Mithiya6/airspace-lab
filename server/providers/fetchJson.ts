@@ -29,14 +29,20 @@ export async function fetchText(
     })
   } catch (cause) {
     // status 0 = no HTTP response (timeout/network)
-    throw new UpstreamError(`${source} request failed or timed out`, { cause, status: 0 })
+    throw new UpstreamError(`${source} request failed or timed out`, {
+      cause,
+      status: 0,
+      retryable: true,
+    })
   }
   // 204 is a success with an empty body. Callers would otherwise report invalid JSON and hide that the feed had nothing.
   if (res.status === 204) throw new UpstreamError(`${source} returned no data`)
   if (!res.ok) {
     const retryAfterSec = res.status === 429 ? retryAfterSecFrom(res.headers) : undefined
+    const retryable = res.status === 429 || res.status >= 500
     throw new UpstreamError(`${source} responded ${res.status}`, {
       status: res.status,
+      retryable,
       ...(retryAfterSec !== undefined ? { retryAfterSec } : {}),
     })
   }
@@ -48,7 +54,11 @@ export async function fetchText(
     text = await res.text()
   } catch (cause) {
     // Same AbortSignal covers the body; a stall after headers is still "no usable response".
-    throw new UpstreamError(`${source} request failed or timed out`, { cause, status: 0 })
+    throw new UpstreamError(`${source} request failed or timed out`, {
+      cause,
+      status: 0,
+      retryable: true,
+    })
   }
   if (text.length > maxBytes) throw new UpstreamError(`${source} response too large`)
   return text

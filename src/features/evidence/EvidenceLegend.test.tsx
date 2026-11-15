@@ -30,7 +30,11 @@ describe('EvidenceLegend', () => {
     expect(screen.getByText('2–3 passes')).toBeInTheDocument()
     expect(screen.getByText('4–9 passes')).toBeInTheDocument()
     expect(screen.getByText('10 or more passes')).toBeInTheDocument()
-    expect(screen.getByText('Manned aircraft seen no higher than 500 ft above the drone ceiling.')).toBeInTheDocument()
+    expect(
+      screen.getByText(
+        'Manned aircraft seen no higher than 500 ft above the drone ceiling. Colour shows passes other than landing or departing traffic.',
+      ),
+    ).toBeInTheDocument()
     expect(screen.getByText('Pressure altitude (approx.).')).toBeInTheDocument()
   })
 

@@ -7,10 +7,11 @@ import {
   PASS_BUCKET_MS,
   PASS_BUFFER_M,
   STORE_MARGIN_M,
+  SURFACE_AGL_M,
   cellKey,
   cellKeyFromCorner,
   parseCellIndex,
-  toCandidatePasses,
+  toStorePasses,
   toSightings,
   type CellIndex,
   type Sighting,
@@ -47,6 +48,7 @@ describe('windows', () => {
     expect(EVIDENCE_WINDOW_MS).toBe(24 * 60 * 60 * 1000)
     expect(STORE_MARGIN_M).toBeCloseTo(feetToMetres(1_000))
     expect(STORE_MARGIN_M).toBeGreaterThan(PASS_BUFFER_M)
+    expect(SURFACE_AGL_M).toBeCloseTo(feetToMetres(200))
   })
 })
 
@@ -126,9 +128,12 @@ describe('CeilingEvidence', () => {
     southWest,
     ceilingAglM: 0,
     passes: 2,
+    surfacePasses: 0,
+    otherPasses: 2,
     aircraft: 1,
     lowestAglM: -20,
     lastSeen: 1_000,
+    nearAirport: null,
   }
   const valid = {
     region: 'sfbay',
@@ -153,6 +158,24 @@ describe('CeilingEvidence', () => {
     expect(CeilingEvidence.safeParse({ ...valid, cells: [{ ...cell, passes: 1.5 }] }).success).toBe(false)
     expect(CeilingEvidence.safeParse({ ...valid, cells: [{ ...cell, passes: 1, aircraft: 2 }] }).success).toBe(false)
   })
+
+  it('rejects a cell whose surface and other counts do not add up to passes', () => {
+    expect(
+      CeilingEvidence.safeParse({
+        ...valid,
+        cells: [{ ...cell, passes: 2, surfacePasses: 1, otherPasses: 0 }],
+      }).success,
+    ).toBe(false)
+  })
+
+  it('allows zero surface or other when the other split field carries the total', () => {
+    expect(
+      CeilingEvidence.safeParse({
+        ...valid,
+        cells: [{ ...cell, passes: 2, surfacePasses: 2, otherPasses: 0, nearAirport: 'SFO' }],
+      }).success,
+    ).toBe(true)
+  })
 })
 
 describe('parseCellIndex', () => {
@@ -173,24 +196,28 @@ describe('parseCellIndex', () => {
   })
 })
 
-describe('toCandidatePasses', () => {
+describe('toStorePasses', () => {
   const inside: LngLat = [-122.25418226, 37.51250615]
   const ceilingAglM = 15.24
   const groundMslM = 3
   const index: CellIndex = { [cellKey(inside)]: [ceilingAglM, groundMslM] }
   const limit = groundMslM + ceilingAglM + STORE_MARGIN_M
 
-  function sighting(altitudeM: number, position: LngLat = inside): Sighting {
-    return { observedAt: 1_700_000_000_000, icao24: 'abc123', position, altitudeM, altitudeQnhM: null }
+  function sighting(
+    altitudeM: number,
+    altitudeQnhM: number | null = null,
+    position: LngLat = inside,
+  ): Sighting {
+    return { observedAt: 1_700_000_000_000, icao24: 'abc123', position, altitudeM, altitudeQnhM }
   }
 
   it('keeps a sighting exactly at the ceiling plus the 1,000 ft margin', () => {
-    expect(toCandidatePasses([sighting(limit)], index)).toEqual([sighting(limit)])
+    expect(toStorePasses([sighting(limit)], index)).toEqual([sighting(limit)])
   })
 
   it('drops a sighting one metre above the margin, and one outside the grid', () => {
     const elsewhere: LngLat = [-122, 37.5]
-    expect(toCandidatePasses([sighting(limit + 1), sighting(limit, elsewhere)], index)).toEqual([])
+    expect(toStorePasses([sighting(limit + 1), sighting(limit, null, elsewhere)], index)).toEqual([])
   })
 
   it('matches a full cell index when only the run’s keys are present', () => {
@@ -204,8 +231,22 @@ describe('toCandidatePasses', () => {
       [cellKey(inside)]: [ceilingAglM, groundMslM],
       [cellKey(elsewhere)]: [30, 10],
     }
-    const sightings = [sighting(limit), sighting(20, elsewhere)]
-    expect(toCandidatePasses(sightings, keyed)).toEqual(toCandidatePasses(sightings, full))
+    const sightings = [sighting(limit), sighting(20, null, elsewhere)]
+    expect(toStorePasses(sightings, keyed)).toEqual(toStorePasses(sightings, full))
+  })
+
+  it('uses QNH height when present so a corrected pass inside the margin is kept', () => {
+    const pressureHigh = limit + 40
+    const corrected = limit
+    expect(toStorePasses([sighting(pressureHigh)], index)).toEqual([])
+    expect(toStorePasses([sighting(pressureHigh, corrected)], index)).toEqual([sighting(pressureHigh, corrected)])
+  })
+
+  it('drops a pass whose corrected height is above the margin even when pressure was inside', () => {
+    const pressureOk = limit
+    const correctedHigh = limit + 40
+    expect(toStorePasses([sighting(pressureOk)], index)).toEqual([sighting(pressureOk)])
+    expect(toStorePasses([sighting(pressureOk, correctedHigh)], index)).toEqual([])
   })
 })
 

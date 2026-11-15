@@ -7,11 +7,12 @@ export {
   PASS_BUFFER_M,
   PASS_BUCKET_MS,
   STORE_MARGIN_M,
+  SURFACE_AGL_M,
   cellKey,
   cellKeyFromCorner,
   parseCellIndex,
   sightingHeightM,
-  toCandidatePasses,
+  toStorePasses,
   toSightings,
 } from './ceilingMath.ts'
 export type { CellIndex, Sighting } from './ceilingMath.ts'
@@ -26,11 +27,18 @@ export const CeilingEvidenceCell = z
     southWest: z.tuple([Longitude, Latitude]),
     ceilingAglM: z.number().nonnegative(),
     passes: z.number().int().positive(),
+    surfacePasses: z.number().int().nonnegative(),
+    otherPasses: z.number().int().nonnegative(),
     aircraft: z.number().int().positive(),
     lowestAglM: z.number(),
     lastSeen: z.number().int().nonnegative(),
+    nearAirport: z.string().min(1).max(4).nullable(),
   })
   .refine((cell) => cell.passes >= cell.aircraft, 'passes cannot be fewer than aircraft')
+  .refine(
+    (cell) => cell.surfacePasses + cell.otherPasses === cell.passes,
+    'surfacePasses + otherPasses must equal passes',
+  )
 
 export type CeilingEvidenceCell = z.infer<typeof CeilingEvidenceCell>
 

@@ -34,7 +34,8 @@ export function EvidenceLegend() {
   return (
     <figure className="m-0 flex flex-col gap-2">
       <figcaption className="text-xs text-fg-muted">
-        Manned aircraft seen no higher than 500 ft above the drone ceiling.
+        Manned aircraft seen no higher than 500 ft above the drone ceiling. Colour shows passes other than
+        landing or departing traffic.
       </figcaption>
       <ul className="m-0 flex list-none flex-col gap-1.5 p-0">
         {PASS_STEPS.map((step) => (

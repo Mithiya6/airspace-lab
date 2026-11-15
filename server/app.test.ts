@@ -257,7 +257,7 @@ describe('BFF', () => {
     const corner: LngLat = [-122.25835, 37.50834]
     const inside: LngLat = [-122.25418226, 37.51250615]
     const observedAt = Date.now() - 60_000
-    await evidenceStore.upsertCells([{ southWest: corner, ceilingAglM: 100, groundMslM: 10 }])
+    await evidenceStore.upsertCells([{ southWest: corner, ceilingAglM: 100, groundMslM: 10, nearAirport: null }])
     await evidenceStore.saveRun(
       {
         runAt: observedAt,
@@ -296,8 +296,11 @@ describe('BFF', () => {
       southWest: corner,
       ceilingAglM: 100,
       passes: 1,
+      surfacePasses: 0,
+      otherPasses: 1,
       aircraft: 1,
       lowestAglM: 190,
+      nearAirport: null,
     })
   })
 

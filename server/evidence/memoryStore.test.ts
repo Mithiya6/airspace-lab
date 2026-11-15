@@ -1,7 +1,7 @@
 import { correctedAltitudeM } from '@common/altitude.ts'
-import { PASS_BUCKET_MS, PASS_BUFFER_M, type Sighting } from '@common/ceilingEvidence.ts'
+import { PASS_BUCKET_MS, PASS_BUFFER_M, SURFACE_AGL_M, type Sighting } from '@common/ceilingEvidence.ts'
 import type { LngLat } from '@common/geo.ts'
-import { hectopascalsToPa } from '@common/units.ts'
+import { feetToMetres, hectopascalsToPa } from '@common/units.ts'
 import { describe, expect, it } from 'vitest'
 import { memoryStore } from './memoryStore.ts'
 import type { CellSeed, CollectionRun } from './types.ts'
@@ -11,7 +11,7 @@ const inside: LngLat = [-122.25418226, 37.51250615]
 const aligned = 1_700_000_000_000 - (1_700_000_000_000 % PASS_BUCKET_MS)
 const altimeterPa = hectopascalsToPa(1022)
 
-const cell: CellSeed = { southWest: corner, ceilingAglM: 100, groundMslM: 10 }
+const cell: CellSeed = { southWest: corner, ceilingAglM: 100, groundMslM: 10, nearAirport: null }
 
 function run(runAt: number, ok: boolean, altimeter: { pa: number; icao: string } | null = null): CollectionRun {
   return {
@@ -52,9 +52,12 @@ describe('memoryStore', () => {
       southWest: corner,
       ceilingAglM: 100,
       passes: 3,
+      surfacePasses: 0,
+      otherPasses: 3,
       aircraft: 2,
       lowestAglM: 170,
       lastSeen: aligned + PASS_BUCKET_MS,
+      nearAirport: null,
     })
     expect(result.passesQnh).toBe(0)
     expect(result.passesPressure).toBe(3)
@@ -95,7 +98,7 @@ describe('memoryStore', () => {
     const store = memoryStore()
     const ceilingAglM = 40
     const groundMslM = 25
-    await store.upsertCells([{ southWest: corner, ceilingAglM, groundMslM }])
+    await store.upsertCells([{ southWest: corner, ceilingAglM, groundMslM, nearAirport: null }])
     const limit = ceilingAglM + PASS_BUFFER_M + groundMslM
     await store.saveRun(run(aligned, true), [
       pass('abc123', aligned, limit),
@@ -106,9 +109,41 @@ describe('memoryStore', () => {
     expect(result.cells).toHaveLength(1)
     expect(result.cells[0]).toMatchObject({
       passes: 1,
+      surfacePasses: 0,
+      otherPasses: 1,
       aircraft: 1,
       lowestAglM: ceilingAglM + PASS_BUFFER_M,
     })
+  })
+
+  it('splits surface passes near an airfield below 200 ft AGL from other passes', async () => {
+    const store = memoryStore()
+    await store.upsertCells([{ ...cell, nearAirport: 'SFO' }])
+    const surfaceAlt = cell.groundMslM + SURFACE_AGL_M - 1
+    const otherAlt = cell.groundMslM + SURFACE_AGL_M + feetToMetres(50)
+    await store.saveRun(run(aligned, true), [
+      pass('abc123', aligned, surfaceAlt),
+      pass('abc124', aligned + 1_000, otherAlt),
+    ])
+
+    const result = await store.aggregate(aligned, aligned + PASS_BUCKET_MS)
+    expect(result.cells[0]).toMatchObject({
+      passes: 2,
+      surfacePasses: 1,
+      otherPasses: 1,
+      nearAirport: 'SFO',
+    })
+  })
+
+  it('counts coverage as distinct minutes, not rows', async () => {
+    const store = memoryStore()
+    await store.upsertCells([cell])
+    const minute = aligned - (aligned % 60_000)
+    await store.saveRun(run(minute, true), [])
+    await store.saveRun(run(minute + 1_000, true), [])
+
+    const result = await store.aggregate(minute, minute + 60_000)
+    expect(result.minutesCollected).toBe(1)
   })
 
   it('counts only successful runs inside the half-open window', async () => {
@@ -130,7 +165,7 @@ describe('memoryStore', () => {
   it('omits a cell with no low pass, and a sighting whose cell was not seeded', async () => {
     const store = memoryStore()
     const quiet: LngLat = [-122.25, 37.45834]
-    await store.upsertCells([cell, { southWest: quiet, ceilingAglM: 0, groundMslM: 0 }])
+    await store.upsertCells([cell, { southWest: quiet, ceilingAglM: 0, groundMslM: 0, nearAirport: null }])
     await store.saveRun(run(aligned, true), [
       pass('abc123', aligned, cell.ceilingAglM + PASS_BUFFER_M + cell.groundMslM + 50),
       pass('abc124', aligned, 100, [-122.0, 37.0]),
@@ -144,7 +179,7 @@ describe('memoryStore', () => {
   it('joins a sighting to a corner that float error pushed past the grid line', async () => {
     const store = memoryStore()
     const floatCorner: LngLat = [-122.38333333334, 37.5]
-    await store.upsertCells([{ southWest: floatCorner, ceilingAglM: 100, groundMslM: 0 }])
+    await store.upsertCells([{ southWest: floatCorner, ceilingAglM: 100, groundMslM: 0, nearAirport: null }])
     await store.saveRun(run(aligned, true), [pass('abc123', aligned, 50, [-122.38, 37.5])])
 
     const result = await store.aggregate(aligned, aligned + 60_000)

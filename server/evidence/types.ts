@@ -23,6 +23,8 @@ export type CellSeed = {
   southWest: LngLat
   ceilingAglM: number
   groundMslM: number
+  /** Airfield ident when the cell centre is within the kind radius; else null. */
+  nearAirport: string | null
 }
 
 export type EvidenceStore = {

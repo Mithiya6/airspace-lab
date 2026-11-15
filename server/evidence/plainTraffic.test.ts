@@ -174,6 +174,41 @@ describe('fetchPlainLowSightings retry', () => {
     expect(waits).toEqual([2000])
   })
 
+  it('waits at least 1 s when Retry-After is 0', async () => {
+    const waits: number[] = []
+    let calls = 0
+    await fetchPlainLowSightings(BAY_AREA, observedAt, {
+      fetch: () => {
+        calls += 1
+        if (calls === 1) {
+          return Promise.resolve(new Response('busy', { status: 429, headers: { 'Retry-After': '0' } }))
+        }
+        return Promise.resolve(Response.json(goodBody))
+      },
+      sleep: async (ms) => {
+        waits.push(ms)
+      },
+      jitterMs: () => 999,
+    })
+    expect(calls).toBe(2)
+    expect(waits).toEqual([1000])
+  })
+
+  it('retries after 5xx then succeeds', async () => {
+    let calls = 0
+    const result = await fetchPlainLowSightings(BAY_AREA, observedAt, {
+      fetch: () => {
+        calls += 1
+        if (calls === 1) return Promise.resolve(new Response('down', { status: 503 }))
+        return Promise.resolve(Response.json(goodBody))
+      },
+      sleep: async () => {},
+      jitterMs: () => 0,
+    })
+    expect(calls).toBe(2)
+    expect(result.sightings.map((s) => s.icao24)).toEqual(['a36659', 'a3665a', 'a36662', 'a36661'])
+  })
+
   it('does not retry when 429 Retry-After is > 10', async () => {
     let calls = 0
     await expect(

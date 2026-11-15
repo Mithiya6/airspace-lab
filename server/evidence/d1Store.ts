@@ -3,6 +3,7 @@ import {
   CeilingEvidenceCell,
   PASS_BUCKET_MS,
   PASS_BUFFER_M,
+  SURFACE_AGL_M,
   cellKeyFromCorner,
   type EvidenceAggregate,
 } from '@common/ceilingEvidence.ts'
@@ -14,7 +15,13 @@ SELECT
   c.west AS west,
   c.south AS south,
   c.ceiling_agl_m AS ceiling_agl_m,
+  c.near_airport AS near_airport,
   COUNT(DISTINCT s.icao24 || ':' || CAST(s.observed_at / ? AS INTEGER)) AS passes,
+  COUNT(DISTINCT CASE
+    WHEN c.near_airport IS NOT NULL
+     AND (COALESCE(s.altitude_qnh_m, s.altitude_m) - c.ground_msl_m) < ?
+    THEN s.icao24 || ':' || CAST(s.observed_at / ? AS INTEGER)
+  END) AS surface_passes,
   COUNT(DISTINCT s.icao24) AS aircraft,
   MIN(COALESCE(s.altitude_qnh_m, s.altitude_m) - c.ground_msl_m) AS lowest_agl_m,
   MAX(s.observed_at) AS last_seen
@@ -39,7 +46,7 @@ WHERE s.observed_at >= ?
 `.trim()
 
 const COVERAGE_SQL = `
-SELECT COUNT(*) AS minutes
+SELECT COUNT(DISTINCT CAST(run_at / 60000 AS INTEGER)) AS minutes
 FROM collection_runs
 WHERE ok = 1 AND run_at >= ? AND run_at < ?
 `.trim()
@@ -56,7 +63,9 @@ const AggregateRow = z.object({
   west: z.number(),
   south: z.number(),
   ceiling_agl_m: z.number(),
+  near_airport: z.string().nullable(),
   passes: z.number().int().positive(),
+  surface_passes: z.number().int().nonnegative(),
   aircraft: z.number().int().positive(),
   lowest_agl_m: z.number(),
   last_seen: z.number().int().nonnegative(),
@@ -78,13 +87,14 @@ const QnhIcaoRow = z.object({
 const UPSERT_CHUNK = 100
 
 const UPSERT_SQL = `
-INSERT INTO cells (cell_key, west, south, ceiling_agl_m, ground_msl_m)
-VALUES (?, ?, ?, ?, ?)
+INSERT INTO cells (cell_key, west, south, ceiling_agl_m, ground_msl_m, near_airport)
+VALUES (?, ?, ?, ?, ?, ?)
 ON CONFLICT(cell_key) DO UPDATE SET
   west = excluded.west,
   south = excluded.south,
   ceiling_agl_m = excluded.ceiling_agl_m,
-  ground_msl_m = excluded.ground_msl_m
+  ground_msl_m = excluded.ground_msl_m,
+  near_airport = excluded.near_airport
 `.trim()
 
 export function d1Store(db: D1Database): EvidenceStore {
@@ -102,7 +112,9 @@ export function d1Store(db: D1Database): EvidenceStore {
 
     async aggregate(windowStart, windowEnd) {
       const results = await db.batch([
-        db.prepare(AGGREGATE_SQL).bind(PASS_BUCKET_MS, windowStart, windowEnd, PASS_BUFFER_M),
+        db
+          .prepare(AGGREGATE_SQL)
+          .bind(PASS_BUCKET_MS, SURFACE_AGL_M, PASS_BUCKET_MS, windowStart, windowEnd, PASS_BUFFER_M),
         db.prepare(PASS_SOURCE_SQL).bind(PASS_BUCKET_MS, PASS_BUCKET_MS, windowStart, windowEnd, PASS_BUFFER_M),
         db.prepare(COVERAGE_SQL).bind(windowStart, windowEnd),
         db.prepare(QNH_ICAO_SQL).bind(windowStart, windowEnd),
@@ -124,16 +136,21 @@ export function d1Store(db: D1Database): EvidenceStore {
         passesQnh: passSource.passes_qnh,
         passesPressure: passSource.passes_pressure,
         qnhIcao,
-        cells: z.array(AggregateRow).parse(cellResult.results).map((row) =>
-          CeilingEvidenceCell.parse({
+        cells: z.array(AggregateRow).parse(cellResult.results).map((row) => {
+          const surfacePasses = row.surface_passes
+          const otherPasses = row.passes - surfacePasses
+          return CeilingEvidenceCell.parse({
             southWest: [row.west, row.south],
             ceilingAglM: row.ceiling_agl_m,
             passes: row.passes,
+            surfacePasses,
+            otherPasses,
             aircraft: row.aircraft,
             lowestAglM: row.lowest_agl_m,
             lastSeen: row.last_seen,
-          }),
-        ),
+            nearAirport: row.near_airport,
+          })
+        }),
       }
       return aggregated
     },
@@ -144,5 +161,12 @@ function upsert(db: D1Database, cell: CellSeed): D1PreparedStatement {
   const [west, south] = cell.southWest
   return db
     .prepare(UPSERT_SQL)
-    .bind(cellKeyFromCorner(cell.southWest), west, south, cell.ceilingAglM, cell.groundMslM)
+    .bind(
+      cellKeyFromCorner(cell.southWest),
+      west,
+      south,
+      cell.ceilingAglM,
+      cell.groundMslM,
+      cell.nearAirport,
+    )
 }
