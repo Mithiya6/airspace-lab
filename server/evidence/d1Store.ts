@@ -5,9 +5,13 @@ import {
   PASS_BUFFER_M,
   SURFACE_AGL_M,
   cellKeyFromCorner,
+  evidenceWindowMs,
+  utcDayString,
   type EvidenceAggregate,
+  type EvidenceWindow,
 } from '@common/ceilingEvidence.ts'
 import { saveRun as insertRun } from './d1Collect.ts'
+import { deleteSightingsBefore as deleteOldSightings, rollUpDay as rollUpDayInD1 } from './d1Rollup.ts'
 import { type CellSeed, type EvidenceStore } from './types.ts'
 
 const AGGREGATE_SQL = `
@@ -56,6 +60,47 @@ SELECT altimeter_icao AS icao
 FROM collection_runs
 WHERE ok = 1 AND run_at >= ? AND run_at < ? AND altimeter_icao IS NOT NULL
 ORDER BY run_at DESC
+LIMIT 1
+`.trim()
+
+const DAILY_AGGREGATE_SQL = `
+SELECT
+  c.west AS west,
+  c.south AS south,
+  c.ceiling_agl_m AS ceiling_agl_m,
+  c.near_airport AS near_airport,
+  SUM(d.passes) AS passes,
+  SUM(d.surface_passes) AS surface_passes,
+  SUM(d.aircraft) AS aircraft,
+  MIN(d.lowest_agl_m) AS lowest_agl_m,
+  MAX(d.last_seen) AS last_seen
+FROM daily_cells AS d
+INNER JOIN cells AS c ON c.cell_key = d.cell_key
+WHERE d.day >= ? AND d.day < ?
+GROUP BY c.cell_key
+HAVING SUM(d.passes) > 0
+ORDER BY c.cell_key
+`.trim()
+
+const DAILY_COVERAGE_SQL = `
+SELECT COALESCE(SUM(minutes_collected), 0) AS minutes
+FROM daily_coverage
+WHERE day >= ? AND day < ?
+`.trim()
+
+const DAILY_PASS_SOURCE_SQL = `
+SELECT
+  COALESCE(SUM(passes_qnh), 0) AS passes_qnh,
+  COALESCE(SUM(passes_pressure), 0) AS passes_pressure
+FROM daily_coverage
+WHERE day >= ? AND day < ?
+`.trim()
+
+const DAILY_QNH_SQL = `
+SELECT qnh_icao AS icao
+FROM daily_coverage
+WHERE day >= ? AND day < ? AND qnh_icao IS NOT NULL
+ORDER BY day DESC
 LIMIT 1
 `.trim()
 
@@ -119,41 +164,78 @@ export function d1Store(db: D1Database): EvidenceStore {
         db.prepare(COVERAGE_SQL).bind(windowStart, windowEnd),
         db.prepare(QNH_ICAO_SQL).bind(windowStart, windowEnd),
       ])
-      const cellResult = results[0]
-      const passSourceResult = results[1]
-      const coverageResult = results[2]
-      const qnhIcaoResult = results[3]
-      if (!cellResult || !passSourceResult || !coverageResult || !qnhIcaoResult) {
-        throw new Error('D1 aggregate returned fewer results than statements')
-      }
-      const coverage = z.array(CoverageRow).parse(coverageResult.results)[0]
-      if (!coverage) throw new Error('D1 coverage query returned no row')
-      const passSource = z.array(PassSourceRow).parse(passSourceResult.results)[0]
-      if (!passSource) throw new Error('D1 pass-source query returned no row')
-      const qnhIcao = z.array(QnhIcaoRow).parse(qnhIcaoResult.results)[0]?.icao ?? null
-      const aggregated: EvidenceAggregate = {
-        minutesCollected: coverage.minutes,
-        passesQnh: passSource.passes_qnh,
-        passesPressure: passSource.passes_pressure,
-        qnhIcao,
-        cells: z.array(AggregateRow).parse(cellResult.results).map((row) => {
-          const surfacePasses = row.surface_passes
-          const otherPasses = row.passes - surfacePasses
-          return CeilingEvidenceCell.parse({
-            southWest: [row.west, row.south],
-            ceilingAglM: row.ceiling_agl_m,
-            passes: row.passes,
-            surfacePasses,
-            otherPasses,
-            aircraft: row.aircraft,
-            lowestAglM: row.lowest_agl_m,
-            lastSeen: row.last_seen,
-            nearAirport: row.near_airport,
-          })
-        }),
-      }
-      return aggregated
+      return parseAggregateBatch(results)
     },
+
+    async aggregateDaily(window, windowEnd) {
+      const { dayStart, dayEndExclusive } = dailyDayRange(window, windowEnd)
+      const results = await db.batch([
+        db.prepare(DAILY_AGGREGATE_SQL).bind(dayStart, dayEndExclusive),
+        db.prepare(DAILY_PASS_SOURCE_SQL).bind(dayStart, dayEndExclusive),
+        db.prepare(DAILY_COVERAGE_SQL).bind(dayStart, dayEndExclusive),
+        db.prepare(DAILY_QNH_SQL).bind(dayStart, dayEndExclusive),
+      ])
+      return parseAggregateBatch(results)
+    },
+
+    async rollUpDay(day) {
+      await rollUpDayInD1(db, day)
+    },
+
+    async deleteSightingsBefore(cutoffMs) {
+      return deleteOldSightings(db, cutoffMs)
+    },
+  }
+}
+
+function dailyDayRange(window: Exclude<EvidenceWindow, '24h'>, windowEnd: number): {
+  dayStart: string
+  dayEndExclusive: string
+} {
+  const windowStart = windowEnd - evidenceWindowMs(window)
+  return {
+    dayStart: utcDayString(windowStart),
+    dayEndExclusive: utcDayString(windowEnd),
+  }
+}
+
+function parseAggregateBatch(
+  results: readonly {
+    results: unknown
+  }[],
+): EvidenceAggregate {
+  const cellResult = results[0]
+  const passSourceResult = results[1]
+  const coverageResult = results[2]
+  const qnhIcaoResult = results[3]
+  if (!cellResult || !passSourceResult || !coverageResult || !qnhIcaoResult) {
+    throw new Error('D1 aggregate returned fewer results than statements')
+  }
+  const coverage = z.array(CoverageRow).parse(coverageResult.results)[0]
+  if (!coverage) throw new Error('D1 coverage query returned no row')
+  const passSource = z.array(PassSourceRow).parse(passSourceResult.results)[0]
+  if (!passSource) throw new Error('D1 pass-source query returned no row')
+  const qnhIcao = z.array(QnhIcaoRow).parse(qnhIcaoResult.results)[0]?.icao ?? null
+  return {
+    minutesCollected: coverage.minutes,
+    passesQnh: passSource.passes_qnh,
+    passesPressure: passSource.passes_pressure,
+    qnhIcao,
+    cells: z.array(AggregateRow).parse(cellResult.results).map((row) => {
+      const surfacePasses = row.surface_passes
+      const otherPasses = row.passes - surfacePasses
+      return CeilingEvidenceCell.parse({
+        southWest: [row.west, row.south],
+        ceilingAglM: row.ceiling_agl_m,
+        passes: row.passes,
+        surfacePasses,
+        otherPasses,
+        aircraft: row.aircraft,
+        lowestAglM: row.lowest_agl_m,
+        lastSeen: row.last_seen,
+        nearAirport: row.near_airport,
+      })
+    }),
   }
 }
 

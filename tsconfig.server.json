@@ -30,5 +30,11 @@
     "noFallthroughCasesInSwitch": true
   },
   "include": ["server", "common", "scripts"],
-  "exclude": ["server/worker.ts", "server/cronWorker.ts", "server/evidence/d1Store.ts", "server/evidence/d1Collect.ts"]
+  "exclude": [
+    "server/worker.ts",
+    "server/cronWorker.ts",
+    "server/evidence/d1Store.ts",
+    "server/evidence/d1Collect.ts",
+    "server/evidence/d1Rollup.ts"
+  ]
 }

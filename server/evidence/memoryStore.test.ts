@@ -1,5 +1,12 @@
 import { correctedAltitudeM } from '@common/altitude.ts'
-import { PASS_BUCKET_MS, PASS_BUFFER_M, SURFACE_AGL_M, type Sighting } from '@common/ceilingEvidence.ts'
+import {
+  PASS_BUCKET_MS,
+  PASS_BUFFER_M,
+  SIGHTING_DELETE_CAP,
+  SURFACE_AGL_M,
+  utcDayString,
+  type Sighting,
+} from '@common/ceilingEvidence.ts'
 import type { LngLat } from '@common/geo.ts'
 import { feetToMetres, hectopascalsToPa } from '@common/units.ts'
 import { describe, expect, it } from 'vitest'
@@ -185,5 +192,87 @@ describe('memoryStore', () => {
     const result = await store.aggregate(aligned, aligned + 60_000)
     expect(result.cells[0]?.southWest).toEqual(floatCorner)
     expect(result.cells[0]?.passes).toBe(1)
+  })
+
+  it('rolls a UTC day twice into the same totals as the sightings aggregate', async () => {
+    const store = memoryStore()
+    await store.upsertCells([cell])
+    const dayStart = Date.UTC(2026, 10, 14)
+    await store.saveRun(run(dayStart + 60_000, true, { pa: altimeterPa, icao: 'KSFO' }), [
+      pass('abc123', dayStart + 60_000, 50, inside, 48),
+    ])
+    await store.saveRun(run(dayStart + 120_000, true), [pass('abc124', dayStart + 120_000, 60)])
+
+    await store.rollUpDay('2026-11-14')
+    await store.rollUpDay('2026-11-14')
+    const fromSightings = await store.aggregate(dayStart, dayStart + 24 * 60 * 60 * 1000)
+    const fromDaily = await store.aggregateDaily('7d', dayStart + 24 * 60 * 60 * 1000)
+
+    expect(fromDaily.minutesCollected).toBe(fromSightings.minutesCollected)
+    expect(fromDaily.passesQnh).toBe(fromSightings.passesQnh)
+    expect(fromDaily.passesPressure).toBe(fromSightings.passesPressure)
+    expect(fromDaily.qnhIcao).toBe('KSFO')
+    expect(fromDaily.cells).toEqual(fromSightings.cells)
+  })
+
+  it('deletes only sightings older than the cutoff', async () => {
+    const store = memoryStore()
+    await store.upsertCells([cell])
+    const cutoff = aligned
+    await store.saveRun(run(cutoff - 60_000, true), [pass('old123', cutoff - 60_000, 50)])
+    await store.saveRun(run(cutoff, true), [pass('new123', cutoff, 50)])
+    await store.rollUpDay(utcDayString(cutoff))
+
+    expect(await store.deleteSightingsBefore(cutoff)).toBe(1)
+    const kept = await store.aggregate(cutoff - 60_000, cutoff + 60_000)
+    expect(kept.cells[0]?.aircraft).toBe(1)
+    expect(kept.cells[0]?.passes).toBe(1)
+  })
+
+  it('keeps a day that has no daily coverage row', async () => {
+    const store = memoryStore()
+    await store.upsertCells([cell])
+    const covered = Date.UTC(2026, 10, 1, 0, 1)
+    const uncovered = Date.UTC(2026, 10, 2, 0, 1)
+    await store.saveRun(run(covered, true), [pass('old123', covered, 50)])
+    await store.saveRun(run(uncovered, true), [pass('mid123', uncovered, 50)])
+    await store.rollUpDay('2026-11-01')
+
+    expect(await store.deleteSightingsBefore(Date.UTC(2026, 10, 3))).toBe(1)
+    const kept = await store.aggregate(Date.UTC(2026, 10, 1), Date.UTC(2026, 10, 3))
+    expect(kept.cells[0]?.passes).toBe(1)
+    expect(kept.cells[0]?.lastSeen).toBe(uncovered)
+  })
+
+  it('deletes at most one night of rows, oldest first', async () => {
+    const store = memoryStore()
+    await store.upsertCells([cell])
+    const dayStart = Date.UTC(2026, 10, 1)
+    const rows: Sighting[] = []
+    for (let i = 0; i < SIGHTING_DELETE_CAP + 1; i += 1) {
+      rows.push(pass(`p${i}`, dayStart + 60_000 + i, 50))
+    }
+    await store.saveRun(run(dayStart + 60_000, true), rows)
+    await store.rollUpDay('2026-11-01')
+
+    expect(await store.deleteSightingsBefore(dayStart + 24 * 60 * 60 * 1000)).toBe(SIGHTING_DELETE_CAP)
+    const kept = await store.aggregate(dayStart, dayStart + 24 * 60 * 60 * 1000)
+    expect(kept.cells[0]?.passes).toBe(1)
+    expect(kept.cells[0]?.lastSeen).toBe(dayStart + 60_000 + SIGHTING_DELETE_CAP)
+  })
+
+  it('counts coverage across rolled-up days even when a day has no cells', async () => {
+    const store = memoryStore()
+    await store.upsertCells([cell])
+    const dayA = Date.UTC(2026, 10, 1)
+    const dayB = Date.UTC(2026, 10, 2)
+    await store.saveRun(run(dayA + 60_000, true), [pass('abc123', dayA + 60_000, 50)])
+    await store.saveRun(run(dayB + 60_000, true), [])
+    await store.rollUpDay('2026-11-01')
+    await store.rollUpDay('2026-11-02')
+
+    const result = await store.aggregateDaily('7d', Date.UTC(2026, 10, 3))
+    expect(result.minutesCollected).toBe(2)
+    expect(result.cells).toHaveLength(1)
   })
 })

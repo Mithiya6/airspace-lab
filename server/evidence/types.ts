@@ -1,4 +1,4 @@
-import type { EvidenceAggregate, Sighting } from '@common/ceilingEvidence.ts'
+import type { EvidenceAggregate, EvidenceWindow, Sighting } from '@common/ceilingEvidence.ts'
 import type { LngLat } from '@common/geo.ts'
 
 export class DuplicateRunError extends Error {
@@ -30,5 +30,12 @@ export type CellSeed = {
 export type EvidenceStore = {
   saveRun(run: CollectionRun, sightings: readonly Sighting[]): Promise<void>
   upsertCells(cells: readonly CellSeed[]): Promise<void>
+  /** Rolling 24 h (and any custom range) from raw sightings. */
   aggregate(windowStart: number, windowEnd: number): Promise<EvidenceAggregate>
+  /** Multi-day windows from the daily roll-up. */
+  aggregateDaily(window: Exclude<EvidenceWindow, '24h'>, windowEnd: number): Promise<EvidenceAggregate>
+  /** Upsert yesterday's cells + coverage from sightings / collection_runs. */
+  rollUpDay(day: string): Promise<void>
+  /** Delete raw sightings strictly older than cutoff; returns rows removed. */
+  deleteSightingsBefore(cutoffMs: number): Promise<number>
 }

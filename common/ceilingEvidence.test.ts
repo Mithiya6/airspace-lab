@@ -4,15 +4,21 @@ import {
   CeilingEvidence,
   COLLECT_MAX_MSL_M,
   EVIDENCE_WINDOW_MS,
+  EVIDENCE_WINDOW_MS_BY,
   PASS_BUCKET_MS,
   PASS_BUFFER_M,
+  SIGHTING_DELETE_CAP,
+  SIGHTINGS_RETENTION_MS,
   STORE_MARGIN_M,
   SURFACE_AGL_M,
   cellKey,
   cellKeyFromCorner,
+  evidenceWindowMs,
   parseCellIndex,
   toStorePasses,
   toSightings,
+  utcDayStartMs,
+  utcDayString,
   type CellIndex,
   type Sighting,
 } from './ceilingEvidence.ts'
@@ -46,9 +52,19 @@ describe('windows', () => {
     expect(PASS_BUFFER_M).toBeCloseTo(feetToMetres(500))
     expect(PASS_BUCKET_MS).toBe(10 * 60 * 1000)
     expect(EVIDENCE_WINDOW_MS).toBe(24 * 60 * 60 * 1000)
+    expect(EVIDENCE_WINDOW_MS_BY['24h']).toBe(EVIDENCE_WINDOW_MS)
+    expect(evidenceWindowMs('7d')).toBe(7 * 24 * 60 * 60 * 1000)
+    expect(evidenceWindowMs('30d')).toBe(30 * 24 * 60 * 60 * 1000)
+    expect(SIGHTINGS_RETENTION_MS).toBe(7 * 24 * 60 * 60 * 1000)
+    expect(SIGHTING_DELETE_CAP).toBe(20_000)
     expect(STORE_MARGIN_M).toBeCloseTo(feetToMetres(1_000))
     expect(STORE_MARGIN_M).toBeGreaterThan(PASS_BUFFER_M)
     expect(SURFACE_AGL_M).toBeCloseTo(feetToMetres(200))
+  })
+
+  it('rounds instants to UTC calendar days', () => {
+    expect(utcDayString(Date.UTC(2026, 10, 15, 23, 59, 59))).toBe('2026-11-15')
+    expect(utcDayStartMs('2026-11-15')).toBe(Date.UTC(2026, 10, 15))
   })
 })
 
@@ -137,6 +153,7 @@ describe('CeilingEvidence', () => {
   }
   const valid = {
     region: 'sfbay',
+    window: '24h' as const,
     windowStart: 0,
     windowEnd: 60_000,
     minutesExpected: 1,

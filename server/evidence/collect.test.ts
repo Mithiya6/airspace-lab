@@ -74,6 +74,13 @@ function recordingStore(): EvidenceStore & { runs: CollectionRun[]; saved: Sight
     async aggregate() {
       return { minutesCollected: 0, passesQnh: 0, passesPressure: 0, qnhIcao: null, cells: [] }
     },
+    async aggregateDaily() {
+      return { minutesCollected: 0, passesQnh: 0, passesPressure: 0, qnhIcao: null, cells: [] }
+    },
+    async rollUpDay() {},
+    async deleteSightingsBefore() {
+      return 0
+    },
   }
 }
 

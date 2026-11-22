@@ -60,10 +60,16 @@ function lowestText(lowestAglM: number, allQnh: boolean): string {
   return `lowest about ${feet.format(lowestFt)} ft above ground`
 }
 
+function windowLabel(window: CeilingEvidence['window']): string {
+  if (window === '7d') return 'last 7 d'
+  if (window === '30d') return 'last 30 d'
+  return 'last 24 h'
+}
+
 function observedLine(evidence: CeilingEvidence): string {
   const collected = count.format(evidence.minutesCollected)
   const expected = count.format(evidence.minutesExpected)
-  return `Observed in this cell (last 24 h, data for ${collected} of ${expected} minutes)`
+  return `Observed in this cell (${windowLabel(evidence.window)}, data for ${collected} of ${expected} minutes)`
 }
 
 export function CellEvidence({ point, evidence }: CellEvidenceProps) {
@@ -103,7 +109,7 @@ function CellEvidenceBody({
   if (evidence.status === 'error') return <p className="m-0">Ceiling evidence unavailable</p>
 
   const quiet = coverageEnough(evidence.data)
-    ? 'No low passes recorded here in the last 24 h'
+    ? `No low passes recorded here in the ${windowLabel(evidence.data.window)}`
     : 'Not enough data yet'
   const allQnh = evidence.data.passesQnh > 0 && evidence.data.passesPressure === 0
 

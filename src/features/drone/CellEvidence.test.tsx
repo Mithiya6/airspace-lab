@@ -31,6 +31,7 @@ function evidence(
     status: 'ready',
     data: {
       region: 'sfbay',
+      window: '24h',
       windowStart: 0,
       windowEnd: 24 * 60 * 60 * 1000,
       minutesExpected: 1_440,
