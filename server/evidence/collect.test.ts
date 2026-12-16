@@ -12,7 +12,12 @@ import type { CellSeed, CollectionRun, EvidenceStore } from './types.ts'
 const inside: LngLat = [-122.25418226, 37.51250615]
 const runAt = 1_762_531_200_000
 const bounds = REGIONS.sfbay.dataBounds
-const cell: CellSeed = { southWest: [-122.25835, 37.50834], ceilingAglM: 15.24, groundMslM: 3 }
+const cell: CellSeed = {
+  southWest: [-122.25835, 37.50834],
+  ceilingAglM: 15.24,
+  groundMslM: 3,
+  nearAirport: null,
+}
 const altimeterPa = hectopascalsToPa(1022)
 const cellIndex: CellIndex = { [cellKey(inside)]: [cell.ceilingAglM, cell.groundMslM] }
 
@@ -68,6 +73,13 @@ function recordingStore(): EvidenceStore & { runs: CollectionRun[]; saved: Sight
     async upsertCells() {},
     async aggregate() {
       return { minutesCollected: 0, passesQnh: 0, passesPressure: 0, qnhIcao: null, cells: [] }
+    },
+    async aggregateDaily() {
+      return { minutesCollected: 0, passesQnh: 0, passesPressure: 0, qnhIcao: null, cells: [] }
+    },
+    async rollUpDay() {},
+    async deleteSightingsBefore() {
+      return 0
     },
   }
 }
@@ -212,21 +224,67 @@ describe('collectEvidence', () => {
     ])
   })
 
-  it('skips the altimeter when a run has no candidates', async () => {
+  it('stores nothing when every in-grid sighting is above the margin after QNH', async () => {
     const store = recordingStore()
-    const getAltimeter = vi.fn(() => Promise.resolve(ksfo))
     const tooHigh = cell.groundMslM + cell.ceilingAglM + STORE_MARGIN_M + 1
     await collectEvidence({
       store,
       bounds,
       runAt,
       getLowSightings: () => Promise.resolve(lowFrom([tooHigh])),
-      getAltimeter,
+      getAltimeter: () => Promise.resolve(ksfo),
       lookupCells: () => Promise.resolve(cellIndex),
     })
 
-    expect(getAltimeter).not.toHaveBeenCalled()
-    expect(store.runs[0]).toMatchObject({ ok: true, stored: 0, altimeterPa: null, altimeterIcao: null })
+    expect(store.runs[0]).toMatchObject({
+      ok: true,
+      stored: 0,
+      altimeterPa,
+      altimeterIcao: 'KSFO',
+    })
+    expect(store.saved[0]).toEqual([])
+  })
+
+  it('stores a pass that fails the pressure margin but passes after a low QNH correction', async () => {
+    const store = recordingStore()
+    const lowQnhPa = hectopascalsToPa(995)
+    const pressureAbove = cell.groundMslM + cell.ceilingAglM + STORE_MARGIN_M + 20
+    const corrected = correctedAltitudeM(pressureAbove, lowQnhPa)
+    expect(corrected).toBeLessThanOrEqual(cell.groundMslM + cell.ceilingAglM + STORE_MARGIN_M)
+
+    await collectEvidence({
+      store,
+      bounds,
+      runAt,
+      getLowSightings: () => Promise.resolve(lowFrom([pressureAbove])),
+      getAltimeter: () => Promise.resolve({ altimeterPa: lowQnhPa, icao: 'KSFO' }),
+      lookupCells: () => Promise.resolve(cellIndex),
+    })
+
+    expect(store.runs[0]).toMatchObject({ ok: true, stored: 1, altimeterPa: lowQnhPa })
+    expect(store.saved[0]?.[0]).toMatchObject({
+      altitudeM: pressureAbove,
+      altitudeQnhM: corrected,
+    })
+  })
+
+  it('drops a pass that passes the pressure margin but fails after a high QNH correction', async () => {
+    const store = recordingStore()
+    const pressureOk = cell.groundMslM + cell.ceilingAglM + STORE_MARGIN_M
+    const corrected = correctedAltitudeM(pressureOk, altimeterPa)
+    expect(corrected).toBeGreaterThan(cell.groundMslM + cell.ceilingAglM + STORE_MARGIN_M)
+
+    await collectEvidence({
+      store,
+      bounds,
+      runAt,
+      getLowSightings: () => Promise.resolve(lowFrom([pressureOk])),
+      getAltimeter: () => Promise.resolve(ksfo),
+      lookupCells: () => Promise.resolve(cellIndex),
+    })
+
+    expect(store.runs[0]).toMatchObject({ ok: true, stored: 0, altimeterPa })
+    expect(store.saved[0]).toEqual([])
   })
 
   it('keeps pressure-only sightings when the altimeter source throws', async () => {

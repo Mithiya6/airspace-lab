@@ -1,6 +1,11 @@
 import { Hono } from 'hono'
 import { secureHeaders } from 'hono/secure-headers'
-import { CeilingEvidence, EVIDENCE_WINDOW_MS, type EvidenceAggregate } from '@common/ceilingEvidence.ts'
+import {
+  CeilingEvidence,
+  EvidenceWindow,
+  evidenceWindowMs,
+  type EvidenceAggregate,
+} from '@common/ceilingEvidence.ts'
 import type { ApiError } from '@common/error.ts'
 import { isInBounds } from '@common/geo.ts'
 import type { HealthResponse } from '@common/health.ts'
@@ -35,6 +40,9 @@ const HOUR_MS = 60 * 60 * 1000
 const CHART_POLICY: CachePolicy = { freshMs: 24 * HOUR_MS, staleMs: 7 * 24 * HOUR_MS }
 // A stale METAR is still usable because each observation carries its own time.
 const WEATHER_POLICY: CachePolicy = { freshMs: 5 * 60 * 1000, staleMs: 30 * 60 * 1000 }
+const EVIDENCE_CACHE_24H: CachePolicy = { freshMs: 15 * 60 * 1000, staleMs: HOUR_MS }
+const EVIDENCE_CACHE_LONG: CachePolicy = { freshMs: 6 * HOUR_MS, staleMs: 24 * HOUR_MS }
+
 const SHARED_CACHE_POLICIES: Record<string, CachePolicy> = {
   '/api/airports': CHART_POLICY,
   '/api/weather': WEATHER_POLICY,
@@ -42,7 +50,13 @@ const SHARED_CACHE_POLICIES: Record<string, CachePolicy> = {
   '/api/uas-grid': CHART_POLICY,
   '/api/restrictions': CHART_POLICY,
   '/api/tfrs': { freshMs: 10 * 60 * 1000, staleMs: 0 },
-  '/api/ceiling-evidence': { freshMs: 15 * 60 * 1000, staleMs: HOUR_MS },
+  '/api/ceiling-evidence': EVIDENCE_CACHE_24H,
+}
+
+function evidenceCachePolicy(search: URLSearchParams): CachePolicy {
+  const window = EvidenceWindow.safeParse(search.get('window') ?? '24h')
+  if (window.success && window.data !== '24h') return EVIDENCE_CACHE_LONG
+  return EVIDENCE_CACHE_24H
 }
 
 const RETRY_AFTER_SECONDS = 60
@@ -52,6 +66,13 @@ const ELEVATION_CACHE_CONTROL = 'public, max-age=86400'
 const TFR_CACHE_CONTROL = 'public, max-age=300'
 
 const RegionQuery = z.object({ region: z.enum(REGION_IDS) })
+const EvidenceQuery = RegionQuery.extend({
+  window: EvidenceWindow.default('24h'),
+})
+
+const invalidEvidenceWindow: ApiError = {
+  error: { code: 'invalid_query', message: 'window must be one of: 24h, 7d, 30d' },
+}
 
 const PointQuery = RegionQuery.extend({ lng: z.coerce.number(), lat: z.coerce.number() }).refine(
   ({ region, lng, lat }) => isInBounds([lng, lat], REGIONS[region].dataBounds),
@@ -92,7 +113,13 @@ export function createApp({
     })
   }
 
-  if (sharedCache) app.use(sharedCacheMiddleware(sharedCache, SHARED_CACHE_POLICIES))
+  if (sharedCache) {
+    app.use(
+      sharedCacheMiddleware(sharedCache, SHARED_CACHE_POLICIES, Date.now, (path, search) =>
+        path === '/api/ceiling-evidence' ? evidenceCachePolicy(search) : undefined,
+      ),
+    )
+  }
 
   app.get('/health', (c) => {
     const body: HealthResponse = { status: 'ok', time: new Date().toISOString() }
@@ -154,21 +181,30 @@ export function createApp({
   })
 
   app.get('/ceiling-evidence', async (c) => {
-    const query = RegionQuery.safeParse(c.req.query())
-    if (!query.success) return c.json(invalidRegion, 400)
+    const query = EvidenceQuery.safeParse(c.req.query())
+    if (!query.success) {
+      const regionOnly = RegionQuery.safeParse(c.req.query())
+      return c.json(regionOnly.success ? invalidEvidenceWindow : invalidRegion, 400)
+    }
+    const window = query.data.window
     const windowEnd = Date.now()
-    const windowStart = windowEnd - EVIDENCE_WINDOW_MS
+    const windowMs = evidenceWindowMs(window)
+    const windowStart = windowEnd - windowMs
     let aggregate: EvidenceAggregate
     try {
-      aggregate = await evidenceStore.aggregate(windowStart, windowEnd)
+      aggregate =
+        window === '24h'
+          ? await evidenceStore.aggregate(windowStart, windowEnd)
+          : await evidenceStore.aggregateDaily(window, windowEnd)
     } catch (cause) {
       throw new UpstreamError('evidence store unavailable', { cause })
     }
     const body = CeilingEvidence.parse({
       region: query.data.region,
+      window,
       windowStart,
       windowEnd,
-      minutesExpected: EVIDENCE_WINDOW_MS / 60_000,
+      minutesExpected: windowMs / 60_000,
       minutesCollected: aggregate.minutesCollected,
       passesQnh: aggregate.passesQnh,
       passesPressure: aggregate.passesPressure,

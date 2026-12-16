@@ -1,5 +1,5 @@
 import { correctedAltitudeM, type AltimeterReading } from '@common/altitude.ts'
-import { cellKey, toCandidatePasses, type CellIndex, type Sighting } from '@common/ceilingMath.ts'
+import { cellKey, toStorePasses, type CellIndex, type Sighting } from '@common/ceilingMath.ts'
 import type { Bounds } from '@common/geoMath.ts'
 import { DuplicateRunError, type EvidenceStore } from './types.ts'
 
@@ -33,10 +33,11 @@ export async function collectEvidence(input: CollectInput): Promise<void> {
       return
     }
     const cellIndex = await input.lookupCells(distinctCellKeys(low.sightings))
-    const candidates = toCandidatePasses(low.sightings, cellIndex)
-    // Nothing to correct when no sighting is near a ceiling, so skip the altimeter work.
-    const reading = candidates.length > 0 ? await readAltimeter(input.getAltimeter, input.runAt) : null
-    const stored = withQnh(candidates, reading)
+    const inGrid = sightingsInIndex(low.sightings, cellIndex)
+    // Fetch altimeter when any low sighting sits in a seeded cell; final filter uses corrected height.
+    const reading = inGrid.length > 0 ? await readAltimeter(input.getAltimeter, input.runAt) : null
+    const stamped = withQnh(inGrid, reading)
+    const stored = toStorePasses(stamped, cellIndex)
     await input.store.saveRun(
       {
         runAt: input.runAt,
@@ -81,6 +82,10 @@ function distinctCellKeys(sightings: readonly Sighting[]): string[] {
     keys.push(key)
   }
   return keys
+}
+
+function sightingsInIndex(sightings: readonly Sighting[], cellIndex: CellIndex): Sighting[] {
+  return sightings.filter((sighting) => cellIndex[cellKey(sighting.position)] !== undefined)
 }
 
 async function readAltimeter(

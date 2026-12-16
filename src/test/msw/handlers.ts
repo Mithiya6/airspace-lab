@@ -144,6 +144,7 @@ export const handlers = [
     const windowEnd = 1_700_000_000_000
     return HttpResponse.json<CeilingEvidence>({
       region: 'sfbay',
+      window: '24h',
       windowStart: windowEnd - 24 * 60 * 60 * 1000,
       windowEnd,
       minutesExpected: 1440,

@@ -1,7 +1,7 @@
 import { TrafficSnapshot } from '@common/aircraft.ts'
 import { AirportSnapshot } from '@common/airports.ts'
 import { AirspaceSnapshot } from '@common/airspace.ts'
-import { CeilingEvidence, EVIDENCE_WINDOW_MS } from '@common/ceilingEvidence.ts'
+import { CeilingEvidence, EVIDENCE_WINDOW_MS, evidenceWindowMs } from '@common/ceilingEvidence.ts'
 import { GroundElevation } from '@common/elevation.ts'
 import { RestrictionSnapshot } from '@common/restrictions.ts'
 import { UasGrid } from '@common/uas.ts'
@@ -244,6 +244,7 @@ describe('BFF', () => {
     expect(parsed.success).toBe(true)
     if (!parsed.success) return
     expect(parsed.data.region).toBe('sfbay')
+    expect(parsed.data.window).toBe('24h')
     expect(parsed.data.minutesExpected).toBe(EVIDENCE_WINDOW_MS / 60_000)
     expect(parsed.data.minutesCollected).toBe(0)
     expect(parsed.data.cells).toEqual([])
@@ -257,7 +258,7 @@ describe('BFF', () => {
     const corner: LngLat = [-122.25835, 37.50834]
     const inside: LngLat = [-122.25418226, 37.51250615]
     const observedAt = Date.now() - 60_000
-    await evidenceStore.upsertCells([{ southWest: corner, ceilingAglM: 100, groundMslM: 10 }])
+    await evidenceStore.upsertCells([{ southWest: corner, ceilingAglM: 100, groundMslM: 10, nearAirport: null }])
     await evidenceStore.saveRun(
       {
         runAt: observedAt,
@@ -296,9 +297,60 @@ describe('BFF', () => {
       southWest: corner,
       ceilingAglM: 100,
       passes: 1,
+      surfacePasses: 0,
+      otherPasses: 1,
       aircraft: 1,
       lowestAglM: 190,
+      nearAirport: null,
     })
+  })
+
+  it('GET /api/ceiling-evidence?window=7d reads the daily roll-up', async () => {
+    const evidenceStore = memoryStore()
+    const corner: LngLat = [-122.25835, 37.50834]
+    const inside: LngLat = [-122.25418226, 37.51250615]
+    const dayStart = Date.UTC(2026, 10, 14)
+    await evidenceStore.upsertCells([{ southWest: corner, ceilingAglM: 100, groundMslM: 10, nearAirport: null }])
+    await evidenceStore.saveRun(
+      {
+        runAt: dayStart + 60_000,
+        ok: true,
+        aircraft: 1,
+        stored: 1,
+        error: null,
+        altimeterPa: null,
+        altimeterIcao: null,
+      },
+      [
+        {
+          icao24: 'abc123',
+          observedAt: dayStart + 60_000,
+          altitudeM: 200,
+          position: inside,
+          altitudeQnhM: null,
+        },
+      ],
+    )
+    await evidenceStore.rollUpDay('2026-11-14')
+
+    const now = Date.UTC(2026, 10, 15, 12)
+    vi.spyOn(Date, 'now').mockReturnValue(now)
+    const res = await createApp({ ...fixtures, evidenceStore }).request('/api/ceiling-evidence?region=sfbay&window=7d')
+    const parsed = CeilingEvidence.safeParse(await res.json())
+
+    expect(res.status).toBe(200)
+    expect(parsed.success).toBe(true)
+    if (!parsed.success) return
+    expect(parsed.data.window).toBe('7d')
+    expect(parsed.data.minutesExpected).toBe(evidenceWindowMs('7d') / 60_000)
+    expect(parsed.data.minutesCollected).toBe(1)
+    expect(parsed.data.cells).toHaveLength(1)
+  })
+
+  it('rejects an unknown ceiling-evidence window', async () => {
+    const res = await app.request('/api/ceiling-evidence?region=sfbay&window=3d')
+    expect(res.status).toBe(400)
+    expect(ApiError.parse(await res.json()).error.code).toBe('invalid_query')
   })
 
   it('a ceiling-evidence store failure is a 502 upstream_unavailable', async () => {

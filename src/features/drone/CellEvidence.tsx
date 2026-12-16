@@ -2,6 +2,7 @@ import {
   cellKey,
   cellKeyFromCorner,
   PASS_BUFFER_M,
+  SURFACE_AGL_M,
   type CeilingEvidence,
   type CeilingEvidenceCell,
 } from '@common/ceilingEvidence.ts'
@@ -15,6 +16,7 @@ const MIN_COVERAGE = 0.8
 const count = new Intl.NumberFormat('en-US')
 const feet = new Intl.NumberFormat('en-US', { maximumFractionDigits: 0 })
 const BUFFER_FT = Math.round(metresToFeet(PASS_BUFFER_M))
+const SURFACE_FT = Math.round(metresToFeet(SURFACE_AGL_M))
 const NEAR_GROUND_FT = 50
 
 type CellEvidenceProps = Readonly<{
@@ -36,10 +38,15 @@ function tally(n: number, singular: string, plural: string): string {
   return n === 1 ? `1 ${singular}` : `${count.format(n)} ${plural}`
 }
 
-function passesText(passes: number, aircraft: number, ceilingFt: string): string {
-  const passesLabel = tally(passes, 'low pass', 'low passes')
-  const aircraftLabel = tally(aircraft, 'manned aircraft', 'manned aircraft')
-  return `${passesLabel} by ${aircraftLabel} no higher than ${BUFFER_FT} ft above the ${ceilingFt} ft drone ceiling`
+function passesText(cell: CeilingEvidenceCell, ceilingFt: string): string {
+  const passesLabel = tally(cell.passes, 'low pass', 'low passes')
+  const aircraftLabel = tally(cell.aircraft, 'manned aircraft', 'manned aircraft')
+  const base = `${passesLabel} by ${aircraftLabel} no higher than ${BUFFER_FT} ft above the ${ceilingFt} ft drone ceiling`
+  if (cell.surfacePasses > 0 && cell.nearAirport !== null) {
+    const near = tally(cell.surfacePasses, 'was', 'were')
+    return `${base}, of which ${near} below ${SURFACE_FT} ft near ${cell.nearAirport} (landing or departing traffic)`
+  }
+  return base
 }
 
 // Drop the pressure caveat only when every pass in the window used QNH.
@@ -53,35 +60,56 @@ function lowestText(lowestAglM: number, allQnh: boolean): string {
   return `lowest about ${feet.format(lowestFt)} ft above ground`
 }
 
+function windowLabel(window: CeilingEvidence['window']): string {
+  if (window === '7d') return 'last 7 d'
+  if (window === '30d') return 'last 30 d'
+  return 'last 24 h'
+}
+
 function observedLine(evidence: CeilingEvidence): string {
   const collected = count.format(evidence.minutesCollected)
   const expected = count.format(evidence.minutesExpected)
-  return `Observed in this cell (last 24 h, data for ${collected} of ${expected} minutes)`
+  return `Observed in this cell (${windowLabel(evidence.window)}, data for ${collected} of ${expected} minutes)`
 }
 
 export function CellEvidence({ point, evidence }: CellEvidenceProps) {
+  const cell = evidence.status === 'ready' ? cellAt(point, evidence.data.cells) : undefined
+
   return (
     <section aria-labelledby="cell-evidence-heading" className="flex flex-col gap-1.5 border-t border-line pt-3">
       <h4 id="cell-evidence-heading" className="text-sm font-semibold">
         Ceiling evidence
       </h4>
-      <CellEvidenceBody point={point} evidence={evidence} />
+      <CellEvidenceBody evidence={evidence} cell={cell} />
       {evidence.status === 'ready' && (
-        <p className="m-0 text-xs text-fg-faint">
-          ADS-B only · {heightSourceLabel(evidence.data)} · evidence, not a ruling
-        </p>
+        <>
+          <p className="m-0 text-xs text-fg-faint">
+            ADS-B only · {heightSourceLabel(evidence.data)} · evidence, not a ruling
+          </p>
+          {cell !== undefined && cell.surfacePasses > 0 && cell.nearAirport !== null && (
+            <p className="m-0 text-xs text-fg-faint">
+              Near {cell.nearAirport} means the centre of this grid square is within range of the airfield. Ground
+              height is approximate.
+            </p>
+          )}
+        </>
       )}
     </section>
   )
 }
 
-function CellEvidenceBody({ point, evidence }: CellEvidenceProps) {
+function CellEvidenceBody({
+  evidence,
+  cell,
+}: {
+  evidence: LoadState<CeilingEvidence>
+  cell: CeilingEvidenceCell | undefined
+}) {
   if (evidence.status === 'pending') return <p className="m-0 text-fg-muted">Loading ceiling evidence…</p>
   if (evidence.status === 'error') return <p className="m-0">Ceiling evidence unavailable</p>
 
-  const cell = cellAt(point, evidence.data.cells)
   const quiet = coverageEnough(evidence.data)
-    ? 'No low passes recorded here in the last 24 h'
+    ? `No low passes recorded here in the ${windowLabel(evidence.data.window)}`
     : 'Not enough data yet'
   const allQnh = evidence.data.passesQnh > 0 && evidence.data.passesPressure === 0
 
@@ -90,7 +118,7 @@ function CellEvidenceBody({ point, evidence }: CellEvidenceProps) {
       <p className="m-0">{observedLine(evidence.data)}</p>
       {cell ? (
         <>
-          <p className="m-0">{passesText(cell.passes, cell.aircraft, feet.format(metresToFeet(cell.ceilingAglM)))}</p>
+          <p className="m-0">{passesText(cell, feet.format(metresToFeet(cell.ceilingAglM)))}</p>
           <p className="m-0">{lowestText(cell.lowestAglM, allQnh)}</p>
         </>
       ) : (

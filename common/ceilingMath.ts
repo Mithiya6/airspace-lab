@@ -11,6 +11,9 @@ export const PASS_BUCKET_MS = 10 * 60 * 1000
 
 export const STORE_MARGIN_M = feetToMetres(1_000)
 
+/** Passes below this AGL in a near-airport cell are counted as surface (landing / departing). */
+export const SURFACE_AGL_M = feetToMetres(200)
+
 export function cellKey([lng, lat]: LngLat): string {
   return `${Math.floor(lng / UAS_CELL_DEG)}:${Math.floor(lat / UAS_CELL_DEG)}`
 }
@@ -23,7 +26,7 @@ export type Sighting = {
   observedAt: number
   icao24: string
   position: LngLat
-  // Pressure altitude (metres). Always stored; candidate filtering uses this.
+  // Pressure altitude (metres). Always stored.
   altitudeM: number
   // QNH-corrected MSL when a METAR was available at collect time; else null.
   altitudeQnhM: number | null
@@ -78,13 +81,14 @@ export function parseCellIndex(value: unknown): CellIndex {
   return index
 }
 
-export function toCandidatePasses(sightings: readonly Sighting[], cellIndex: CellIndex): Sighting[] {
+/** Keep sightings within the store margin using QNH height when present, else pressure. */
+export function toStorePasses(sightings: readonly Sighting[], cellIndex: CellIndex): Sighting[] {
   const kept: Sighting[] = []
   for (const sighting of sightings) {
     const entry = cellIndex[cellKey(sighting.position)]
     if (entry === undefined) continue
     const [ceilingAglM, groundMslM] = entry
-    if (sighting.altitudeM - groundMslM > ceilingAglM + STORE_MARGIN_M) continue
+    if (sightingHeightM(sighting) - groundMslM > ceilingAglM + STORE_MARGIN_M) continue
     kept.push(sighting)
   }
   return kept
