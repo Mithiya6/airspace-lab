@@ -1,7 +1,8 @@
 import type { Aircraft } from '@common/aircraft.ts'
+import type { AltimeterReading } from '@common/altitude.ts'
 import type { Bounds } from '@common/geo.ts'
 import { FigureStrip } from '../../shared/ui/FigureStrip.tsx'
-import { altitudeBand } from './altitude.ts'
+import { isBelowWatchMsl, watchMslM } from './altitude.ts'
 import { countByState } from './counts.ts'
 import { aircraftLabel, formatAltitude, formatClock } from './format.ts'
 import { useAircraftSelection } from './selectionStore.ts'
@@ -11,6 +12,7 @@ const MAX_WATCH = 5
 
 type TrafficSummaryProps = Readonly<{
   view: Bounds | null
+  altimeter?: AltimeterReading | null
   reasonFor?: (aircraft: Aircraft) => string | null
 }>
 
@@ -25,7 +27,7 @@ function trend(a: Aircraft): string {
   return a.verticalRateMps < 0 ? 'descending' : 'climbing'
 }
 
-export function TrafficSummary({ view, reasonFor }: TrafficSummaryProps) {
+export function TrafficSummary({ view, altimeter = null, reasonFor }: TrafficSummaryProps) {
   const { data, isPending, isError } = useTraffic()
   const select = useAircraftSelection((s) => s.select)
 
@@ -35,8 +37,8 @@ export function TrafficSummary({ view, reasonFor }: TrafficSummaryProps) {
   const inView = data.aircraft.filter((a) => isInView(a.position, view))
   const { onGround, airborne, noAltitude } = countByState(inView)
   const low = inView
-    .filter((a) => altitudeBand(a) === 'low')
-    .sort((a, b) => (a.altitudeM ?? 0) - (b.altitudeM ?? 0))
+    .filter((a) => isBelowWatchMsl(a, altimeter))
+    .sort((a, b) => (watchMslM(a, altimeter) ?? 0) - (watchMslM(b, altimeter) ?? 0))
   const watch = low.slice(0, MAX_WATCH)
 
   const counts = [
@@ -94,7 +96,7 @@ export function TrafficSummary({ view, reasonFor }: TrafficSummaryProps) {
                         {reason && ` · ${reason}`}
                       </span>
                     </span>
-                    <span>{formatAltitude(a)}</span>
+                    <span>{formatAltitude({ ...a, altitudeM: watchMslM(a, altimeter) })}</span>
                   </button>
                 </li>
               )

@@ -13,20 +13,32 @@ const cell: CeilingEvidenceCell = {
   southWest: corner,
   ceilingAglM: feetToMetres(200),
   passes: 6,
+  surfacePasses: 0,
+  otherPasses: 6,
   aircraft: 4,
   lowestAglM: feetToMetres(350),
   lastSeen: 1_700_000_000_000,
+  nearAirport: null,
 }
 
-function evidence(minutesCollected: number, cells: CeilingEvidenceCell[] = []): LoadState<CeilingEvidence> {
+function evidence(
+  minutesCollected: number,
+  cells: CeilingEvidenceCell[] = [],
+  height: { passesQnh?: number; passesPressure?: number; qnhIcao?: string | null } = {},
+): LoadState<CeilingEvidence> {
+  const firstCell = cells[0]
   return {
     status: 'ready',
     data: {
       region: 'sfbay',
+      window: '24h',
       windowStart: 0,
       windowEnd: 24 * 60 * 60 * 1000,
       minutesExpected: 1_440,
       minutesCollected,
+      passesQnh: height.passesQnh ?? 0,
+      passesPressure: height.passesPressure ?? (firstCell === undefined ? 0 : firstCell.passes),
+      qnhIcao: height.qnhIcao ?? null,
       cells,
     },
   }
@@ -43,7 +55,71 @@ describe('CellEvidence', () => {
       screen.getByText('6 low passes by 4 manned aircraft no higher than 500 ft above the 200 ft drone ceiling'),
     ).toBeInTheDocument()
     expect(screen.getByText('lowest about 350 ft above ground')).toBeInTheDocument()
-    expect(screen.getByText('ADS-B only · heights approximate (pressure altitude) · evidence, not a ruling')).toBeInTheDocument()
+    expect(screen.getByText('ADS-B only · pressure altitude (approx.) · evidence, not a ruling')).toBeInTheDocument()
+    expect(screen.queryByText(/Near .+ means the centre/)).not.toBeInTheDocument()
+  })
+
+  it('states near-airfield low passes as below 200 ft, not as a landing verdict', () => {
+    const near: CeilingEvidenceCell = {
+      ...cell,
+      passes: 6,
+      surfacePasses: 2,
+      otherPasses: 4,
+      nearAirport: 'KSFO',
+    }
+    render(<CellEvidence point={inside} evidence={evidence(1_380, [near])} />)
+
+    expect(
+      screen.getByText(
+        '6 low passes by 4 manned aircraft no higher than 500 ft above the 200 ft drone ceiling, of which 2 were below 200 ft near KSFO (landing or departing traffic)',
+      ),
+    ).toBeInTheDocument()
+    expect(
+      screen.getByText(
+        'Near KSFO means the centre of this grid square is within range of the airfield. Ground height is approximate.',
+      ),
+    ).toBeInTheDocument()
+  })
+
+  it('uses singular wording for one surface pass', () => {
+    const near: CeilingEvidenceCell = {
+      ...cell,
+      passes: 1,
+      surfacePasses: 1,
+      otherPasses: 0,
+      aircraft: 1,
+      nearAirport: 'KSQL',
+    }
+    render(<CellEvidence point={inside} evidence={evidence(1_380, [near])} />)
+    expect(
+      screen.getByText(
+        '1 low pass by 1 manned aircraft no higher than 500 ft above the 200 ft drone ceiling, of which 1 was below 200 ft near KSQL (landing or departing traffic)',
+      ),
+    ).toBeInTheDocument()
+  })
+
+  it('names the QNH station when every pass used a corrected height', () => {
+    render(
+      <CellEvidence
+        point={inside}
+        evidence={evidence(1_380, [cell], { passesQnh: 6, passesPressure: 0, qnhIcao: 'KSFO' })}
+      />,
+    )
+    expect(screen.getByText('ADS-B only · Heights corrected with QNH from KSFO · evidence, not a ruling')).toBeInTheDocument()
+  })
+
+  it('states both counts when the window mixes QNH and pressure passes', () => {
+    render(
+      <CellEvidence
+        point={inside}
+        evidence={evidence(1_380, [cell], { passesQnh: 4, passesPressure: 2, qnhIcao: 'KSFO' })}
+      />,
+    )
+    expect(
+      screen.getByText(
+        'ADS-B only · 4 of 6 passes corrected with QNH from KSFO; the rest pressure altitude (approx.) · evidence, not a ruling',
+      ),
+    ).toBeInTheDocument()
   })
 
   it('does not show a height for readings near or below the ground', () => {
@@ -59,6 +135,37 @@ describe('CellEvidence', () => {
 
     render(<CellEvidence point={inside} evidence={evidence(1_380, [{ ...cell, lowestAglM: feetToMetres(50) }])} />)
     expect(screen.getByText('lowest about 50 ft above ground')).toBeInTheDocument()
+  })
+
+  it('keeps the near-ground pressure caveat when any pass in the window is uncorrected', () => {
+    render(
+      <CellEvidence
+        point={inside}
+        evidence={evidence(
+          1_380,
+          [{ ...cell, lowestAglM: feetToMetres(10) }],
+          { passesQnh: 4, passesPressure: 2, qnhIcao: 'KSFO' },
+        )}
+      />,
+    )
+    expect(
+      screen.getByText('lowest reading near or below ground level (pressure altitude, not corrected for local pressure)'),
+    ).toBeInTheDocument()
+  })
+
+  it('drops the near-ground pressure caveat only when every pass used QNH', () => {
+    render(
+      <CellEvidence
+        point={inside}
+        evidence={evidence(
+          1_380,
+          [{ ...cell, lowestAglM: feetToMetres(10) }],
+          { passesQnh: 6, passesPressure: 0, qnhIcao: 'KSFO' },
+        )}
+      />,
+    )
+    expect(screen.getByText('lowest reading near or below ground level')).toBeInTheDocument()
+    expect(screen.queryByText(/not corrected for local pressure/)).not.toBeInTheDocument()
   })
 
   it('says there were no low passes only when coverage is at least 80%', () => {

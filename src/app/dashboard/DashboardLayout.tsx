@@ -26,9 +26,13 @@ export function DashboardLayout({ map, brand, mapControls, startPanel, endPanel,
   return (
     <div className="flex h-full flex-col overflow-hidden bg-canvas">
       <header className="z-10 flex min-h-12 shrink-0 flex-wrap items-center gap-2 border-b border-line bg-surface px-3 py-1.5">
-        <div className="flex items-center gap-2.5">{brand}</div>
+        <div className="flex shrink-0 items-center gap-2.5">{brand}</div>
         {mapControls ? (
-          <div role="group" aria-label="Map tools" className="flex min-w-0 flex-1 flex-wrap items-center gap-1 max-sm:basis-full">
+          <div
+            role="group"
+            aria-label="Map tools"
+            className="flex min-w-0 flex-1 flex-wrap items-center gap-1 max-sm:w-full max-sm:basis-full"
+          >
             {mapControls}
           </div>
         ) : null}

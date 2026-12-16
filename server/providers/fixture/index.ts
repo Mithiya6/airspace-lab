@@ -1,4 +1,5 @@
 import { TrafficSnapshot } from '@common/aircraft.ts'
+import { isInBounds } from '@common/geo.ts'
 import type { TrafficProvider } from '../TrafficProvider.ts'
 
 const AIRCRAFT = [
@@ -28,12 +29,27 @@ const AIRCRAFT = [
   },
 ]
 
+function fixtureSnapshot(): TrafficSnapshot {
+  return TrafficSnapshot.parse({
+    time: new Date().toISOString(),
+    source: 'fixture',
+    aircraft: AIRCRAFT,
+  })
+}
+
 export const fixtureTrafficProvider: TrafficProvider = {
   async getSnapshot() {
-    return TrafficSnapshot.parse({
-      time: new Date().toISOString(),
-      source: 'fixture',
-      aircraft: AIRCRAFT,
-    })
+    return fixtureSnapshot()
+  },
+  async getLowTraffic(bounds, maxAltitudeM) {
+    const snapshot = fixtureSnapshot()
+    return {
+      time: snapshot.time,
+      source: snapshot.source,
+      aircraft: snapshot.aircraft.filter((aircraft) => {
+        if (aircraft.onGround || aircraft.altitudeM === null || aircraft.altitudeM > maxAltitudeM) return false
+        return isInBounds(aircraft.position, bounds)
+      }),
+    }
   },
 }

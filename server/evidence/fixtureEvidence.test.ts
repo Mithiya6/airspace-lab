@@ -13,6 +13,11 @@ describe('seedFixtureEvidence', () => {
     expect(cellKeyFromCorner(FIXTURE_EVIDENCE_CORNER)).toBe(cellKey(FIXTURE_EVIDENCE_POINT))
     expect(result.minutesCollected).toBe(1)
     expect(result.cells).toHaveLength(1)
-    expect(result.cells[0]?.passes).toBe(2)
+    expect(result.cells[0]).toMatchObject({
+      passes: 2,
+      surfacePasses: 1,
+      otherPasses: 1,
+      nearAirport: 'KSQL',
+    })
   })
 })

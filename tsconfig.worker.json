@@ -26,5 +26,5 @@
     "erasableSyntaxOnly": true,
     "noFallthroughCasesInSwitch": true
   },
-  "files": ["server/worker.ts", "server/evidence/d1Store.ts"]
+  "files": ["server/worker.ts", "server/cronWorker.ts", "server/evidence/d1Store.ts"]
 }

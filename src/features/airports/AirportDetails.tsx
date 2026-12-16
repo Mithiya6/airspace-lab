@@ -1,6 +1,7 @@
 import type { Metar } from '@common/weather.ts'
-import { useState, type ReactNode } from 'react'
+import type { ReactNode } from 'react'
 import type { LoadState } from '../../shared/loadState.ts'
+import { useNow } from '../../shared/hooks/useNow.ts'
 import { FactList } from '../../shared/ui/FactList.tsx'
 import { FigureStrip } from '../../shared/ui/FigureStrip.tsx'
 import {
@@ -26,6 +27,8 @@ function Value({ value }: { value: string }) {
   return value === '—' ? <span className="text-fg-muted">—</span> : <>{value}</>
 }
 
+const METAR_CLOCK_MS = 30_000
+
 const CATEGORY_CLASS: Record<Exclude<Metar['flightCategory'], null>, string> = {
   VFR: 'bg-live/20 text-live',
   MVFR: 'bg-accent/20 text-accent',
@@ -35,8 +38,8 @@ const CATEGORY_CLASS: Record<Exclude<Metar['flightCategory'], null>, string> = {
 
 export function AirportDetails({ weather, nowMs }: AirportDetailsProps) {
   const airport = useSelectedAirport()
-  const [openedAt] = useState(() => Date.now())
-  const clockMs = nowMs ?? openedAt
+  const ticking = useNow(METAR_CLOCK_MS)
+  const clockMs = nowMs ?? ticking
 
   if (!airport) {
     return <p className="text-fg-muted">This airfield is not in the current airport data.</p>

@@ -1,8 +1,6 @@
-import { nearestAltimeter, type AltimeterReading } from '@common/altitude.ts'
 import type { LngLat } from '@common/geo.ts'
-import type { Metar } from '@common/weather.ts'
 import { Crosshair, Layers, Radar, type LucideIcon } from 'lucide-react'
-import { lazy, Suspense, useEffect, useMemo, useState } from 'react'
+import { lazy, Suspense, useEffect, useState } from 'react'
 import {
   AirportDetails,
   airportLabel,
@@ -48,6 +46,7 @@ import { DataCredits } from './DataCredits.tsx'
 import { useDroneCheckMode } from './droneCheckModeStore.ts'
 import { useLayerVisibility } from './layerVisibilityStore.ts'
 import { useMapView } from './mapViewStore.ts'
+import { useRegionAltimeter } from './regionAltimeter.ts'
 
 const DashboardSearch = lazy(async () => ({
   default: (await import('./DashboardSearch.tsx')).DashboardSearch,
@@ -61,8 +60,9 @@ const START_PANELS: Record<StartPanelId, { title: string; icon: LucideIcon }> = 
   airspace: { title: 'Airspace', icon: Radar },
 }
 
+// Match h-9 and drop Button's min-w-11 so icon-only phone controls leave room for "Search…".
 const TOOLBAR_BUTTON_CLASS =
-  'relative h-9 border-transparent bg-transparent px-2.5 font-normal text-fg-muted hover:bg-raised hover:text-fg aria-expanded:text-fg aria-expanded:after:absolute aria-expanded:after:inset-x-2.5 aria-expanded:after:-bottom-1 aria-expanded:after:h-px aria-expanded:after:bg-accent aria-pressed:text-fg aria-pressed:after:absolute aria-pressed:after:inset-x-2.5 aria-pressed:after:-bottom-1 aria-pressed:after:h-px aria-pressed:after:bg-accent'
+  'relative h-9 min-w-9 border-transparent bg-transparent px-2.5 font-normal text-fg-muted hover:bg-raised hover:text-fg aria-expanded:text-fg aria-expanded:after:absolute aria-expanded:after:inset-x-2.5 aria-expanded:after:-bottom-1 aria-expanded:after:h-px aria-expanded:after:bg-accent aria-pressed:text-fg aria-pressed:after:absolute aria-pressed:after:inset-x-2.5 aria-pressed:after:-bottom-1 aria-pressed:after:h-px aria-pressed:after:bg-accent'
 
 export default function DashboardPage() {
   const [openPanel, setOpenPanel] = useState<StartPanelId | null>(null)
@@ -148,10 +148,7 @@ export default function DashboardPage() {
   // Always fetch weather so QNH correction stays available for airspace checks even with airports off.
   const weatherQuery = useWeather()
   const weather = loadState(weatherQuery, ({ metars }) => metars)
-  const altimeter = useMemo(
-    () => (weatherQuery.data ? regionAltimeter(weatherQuery.data.metars) : null),
-    [weatherQuery.data],
-  )
+  const altimeter = useRegionAltimeter(weatherQuery.data?.metars)
   const zonesAt = useZonesAt(altimeter)
   const airportWeather =
     weather.status === 'ready'
@@ -168,7 +165,7 @@ export default function DashboardPage() {
   const startContent =
     openPanel === 'airspace' ? (
       <div className="flex flex-col gap-6">
-        <TrafficSummary view={view} reasonFor={(aircraft) => airspaceReason(zonesAt(aircraft))} />
+        <TrafficSummary view={view} altimeter={altimeter} reasonFor={(aircraft) => airspaceReason(zonesAt(aircraft))} />
         <ZonesInView view={view} />
         <div className="border-t border-line pt-4">
           <PointForm onCheck={checkPoint} />
@@ -352,12 +349,6 @@ const COORDINATE = new Intl.NumberFormat('en-US', { minimumFractionDigits: 4, ma
 
 function formatLngLat([lng, lat]: LngLat): string {
   return `${COORDINATE.format(lat)}, ${COORDINATE.format(lng)}`
-}
-
-function regionAltimeter(metars: readonly Metar[]): AltimeterReading | null {
-  const [[west, south], [east, north]] = activeRegion.dataBounds
-  const centre: LngLat = [(west + east) / 2, (south + north) / 2]
-  return nearestAltimeter(centre, metars, Date.now())
 }
 
 function PlaneMark() {

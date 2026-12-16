@@ -67,9 +67,9 @@ authorization** — the app never answers "can I fly here?".
 | **Two routes for charted restrictions and TFRs** | A failed TFR feed must be a failed request, never an empty list that would look like "no TFRs". Charted layers (stadiums, security, SUA) stay on a 24 h cache; TFRs refresh about every 15 minutes. | The client fetches both; the drone check reports each independently. |
 | **Stadiums as a 3 NM circle, "during events"** | FDC NOTAM 4/3621: up to 3,000 ft AGL, 1 hour before to 1 hour after covered events. Event times are not in the FAA layer. | The app never claims a stadium TFR is active now. |
 | **tfr.faa.gov labelled unofficial** | The feed is public but undocumented. Dates in the XML are UTC. Anything unexpected fails the whole answer. | The Bay Area often has none; hatching may be unseen until one is published. |
-| **Cloudflare Workers** for hosting | Hono runs there unchanged; one Worker serves the page and `/api` on one origin; no cold starts on the free plan. | A separate entry (`server/worker.ts`) and tsconfig for the Workers runtime. |
+| **Two Cloudflare Workers** | The main Worker serves the page and `/api`. A second Worker (`airspace-lab-cron`) runs only the minute collector, so its bundle stays free of Hono, zod and the chart parsers. | Two configs and two deploys (`npm run deploy:cron`, `npm run deploy`); a change to the collector ships separately from the site. |
 | **Strict CSP** with a hash for React Aria's one injected style rule | No `'unsafe-inline'` anywhere. | The hash must be updated if React Aria changes that rule (the browser console names the new one). |
-| **Ceiling evidence: a minute cron, D1, and a join at read time** | The cron stores only candidate sightings (inside a grid cell, at most 1,000 ft above its ceiling) to stay under D1's 100,000 free writes a day. Ceilings and ground heights are seeded once, and the cron reads them from one KV value, so it never refetches the FAA grid. Pass counts are computed when the 15-minute cached route is read, so a re-seeded grid still applies to old sightings. Measured 15–33 ms CPU per cron run against the free plan's 10 ms limit; every minute is still recorded, and coverage (runs vs minutes) is monitored. Workers Paid is the fallback. Coverage (minutes collected of minutes expected) is shown next to every count. | ADS-B only, pressure altitude, and passes counted per 10-minute bucket. Zero passes with low coverage means "not enough data", not a quiet cell. |
+| **Ceiling evidence: a minute cron, D1, and a join at read time** | The cron stores only candidate sightings (inside a grid cell, at most 1,000 ft above its ceiling) to stay under D1's 100,000 free writes a day. Ceilings and ground heights are seeded once; each run looks up only that minute's cell keys in D1, so it never loads the full grid or the FAA feed. Pass counts are computed when the 15-minute cached route is read, so a re-seeded grid still applies to old sightings. Coverage (runs vs minutes) is monitored. Workers Paid is the fallback if the free CPU limit starts failing runs. | ADS-B only; heights are pressure altitude plus QNH when a METAR is available; passes counted per 10-minute bucket. Zero passes with low coverage means "not enough data", not a quiet cell. |
 | **Per-IP rate limit** on `/api` (120 requests/min) | One client cannot use up the free request allowance for everyone. | Counts are per Cloudflare location and approximate; a strict global quota would need Durable Objects. |
 
 ## Architecture
@@ -78,7 +78,7 @@ authorization** — the app never answers "can I fly here?".
 Browser (React SPA)
   │  same origin: /, /assets/*, /api/*
   ▼
-Cloudflare Worker ──── static assets (dist/, with security headers from public/_headers)
+Main Worker (airspace-lab) ──── static assets (dist/, with security headers from public/_headers)
   │  /api/* only
   ▼
 Hono app (server/app.ts) ── security headers ── rate limit ── routes
@@ -94,11 +94,14 @@ RestrictionProvider ── faa (stadiums, NSUFR, SUA; 24 h) │ fixture (offline
 TfrProvider ── tfr.faa.gov (unofficial, ~15 min) │ fixture (offline)
 EvidenceStore ── D1 (Worker) │ memory (Node dev, tests)
 
-Cron Trigger (every minute) ── scheduled() ── cell index (KV) ── adsb.lol ── candidate sightings ── D1
+Cron Worker (airspace-lab-cron, every minute)
+  scheduled() ── plain adsb.lol ── D1 keyed cell lookup ── QNH (KV) ── candidate sightings ── D1
 GET /api/ceiling-evidence ── D1 join + group by cell ── shared cache (15 min, 1 h stale on failure)
 GET /api/airports?region=… ── AirportProvider ── Cache-Control ~1 h (browser)
 GET /api/weather?region=… ── WeatherProvider ── Cache-Control ~2 min (browser)
 ```
+
+Deploy order: `npm run deploy:cron`, then `npm run deploy`. Only the cron Worker has a cron trigger. If collection ever moves between Workers again, keep the overlap to a minute or two: each Worker gets its own scheduled time inside the minute, so two Workers with a trigger both write a run (and both call adsb.lol) until one trigger is removed.
 
 Locally, `npm run dev` runs the same Hono app on Node, and Vite proxies `/api` to it.
 
@@ -130,7 +133,8 @@ evidence lives in memory and starts empty; collected evidence only exists in the
 | `npm run e2e` | Build, then scan the dashboard with Cypress + axe on offline fixture data |
 | `npm run build` | Typecheck + production build into `dist/` |
 | `npm run types:worker` | Regenerate Worker types after changing `wrangler.jsonc` |
-| `npm run deploy` | Build and deploy to Cloudflare Workers |
+| `npm run deploy:cron` | Deploy the collector Worker only (`wrangler.cron.jsonc`; no frontend build) |
+| `npm run deploy` | Build and deploy the main Worker (page + `/api`) |
 
 ## Project layout
 
@@ -141,7 +145,8 @@ common/             zod schemas + types shared by client and server
 server/
   app.ts            Hono routes, security headers, rate limiting (runtime-agnostic)
   index.ts          Node entry for local dev
-  worker.ts         Cloudflare Workers entry (fetch + the minute cron)
+  worker.ts         Main Cloudflare Worker entry (page + `/api`)
+  cronWorker.ts     Collector Worker entry (minute cron only)
   env.ts            validated server config
   evidence/         EvidenceStore interface, D1 and memory stores, the cron's collector
   providers/        Traffic, Airspace, UasGrid, Elevation and Restriction interfaces;
@@ -158,7 +163,8 @@ src/
 migrations/         D1 schema for ceiling evidence (cells, sightings, collection_runs)
 scripts/            one-off seed of the evidence cells (FAA grid + Open-Meteo ground heights)
 public/_headers     CSP and other security headers for the page
-wrangler.jsonc      Worker config: assets, rate limit, cron, D1, KV, variables
+wrangler.jsonc      Main Worker config: assets, rate limit, D1, KV, variables
+wrangler.cron.jsonc Collector Worker config: cron trigger, D1, KV
 ```
 
 ## Environment variables

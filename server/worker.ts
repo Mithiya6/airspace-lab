@@ -1,9 +1,6 @@
-import { CELL_INDEX_KEY } from '@common/ceilingEvidence.ts'
-import { REGIONS } from '@common/regions.ts'
 import { env } from 'cloudflare:workers'
 import { createApp } from './app.ts'
 import { parseServerEnv } from './env.ts'
-import { collectEvidence } from './evidence/collect.ts'
 import { d1Store } from './evidence/d1Store.ts'
 import {
   createAirportProvider,
@@ -18,18 +15,18 @@ import {
 
 const config = parseServerEnv({ TRAFFIC_PROVIDER: env.TRAFFIC_PROVIDER, AIRSPACE_PROVIDER: env.AIRSPACE_PROVIDER })
 const trafficProvider = createTrafficProvider(config.TRAFFIC_PROVIDER)
-const evidenceStore = d1Store(env.EVIDENCE_DB)
+const weatherProvider = createWeatherProvider(config.AIRSPACE_PROVIDER)
 
 const app = createApp({
   trafficProvider,
   airportProvider: createAirportProvider(config.AIRSPACE_PROVIDER),
-  weatherProvider: createWeatherProvider(config.AIRSPACE_PROVIDER),
+  weatherProvider,
   airspaceProvider: createAirspaceProvider(config.AIRSPACE_PROVIDER),
   uasGridProvider: createUasGridProvider(config.AIRSPACE_PROVIDER),
   elevationProvider: createElevationProvider(config.AIRSPACE_PROVIDER),
   restrictionProvider: createRestrictionProvider(config.AIRSPACE_PROVIDER),
   tfrProvider: createTfrProvider(config.AIRSPACE_PROVIDER),
-  evidenceStore,
+  evidenceStore: d1Store(env.EVIDENCE_DB),
   rateLimit: async (key) => (await env.API_RATE_LIMITER.limit({ key })).success,
   sharedCache: {
     get: (key) => env.API_CACHE.get(key),
@@ -37,17 +34,6 @@ const app = createApp({
   },
 })
 
-async function scheduled(controller: ScheduledController): Promise<void> {
-  await collectEvidence({
-    store: evidenceStore,
-    bounds: REGIONS.sfbay.dataBounds,
-    runAt: controller.scheduledTime,
-    getSnapshot: () => trafficProvider.getSnapshot(REGIONS.sfbay.dataBounds),
-    readCellIndex: () => env.API_CACHE.get(CELL_INDEX_KEY),
-  })
-}
-
 export default {
   fetch: app.fetch.bind(app),
-  scheduled,
 }

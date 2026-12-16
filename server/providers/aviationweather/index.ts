@@ -5,8 +5,10 @@ import { fetchJson } from '../fetchJson.ts'
 import { createPromiseCache } from '../promiseCache.ts'
 import type { WeatherProvider } from '../WeatherProvider.ts'
 import { toMetarList } from './normalise.ts'
+import { metarQueryUrl } from './query.ts'
 
-const METAR_URL = 'https://aviationweather.gov/api/data/metar'
+export { metarQueryUrl }
+
 const MAX_RESPONSE_BYTES = 1_000_000
 const MAX_METARS = 500
 // METARs update about once an hour, and the API allows 100 requests a minute.
@@ -18,14 +20,6 @@ type AviationWeatherOptions = {
   timeoutMs?: number
   cacheMs?: number
   now?: () => number
-}
-
-export function metarQueryUrl([[west, south], [east, north]]: Bounds): string {
-  const params = new URLSearchParams({
-    bbox: `${south},${west},${north},${east}`,
-    format: 'json',
-  })
-  return `${METAR_URL}?${params}`
 }
 
 export function createAviationWeatherProvider({

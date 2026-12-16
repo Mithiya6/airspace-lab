@@ -9,7 +9,11 @@ PHONE_WIDTHS.forEach((width) => {
     })
 
     it('shows the whole search placeholder', () => {
-      cy.get('[role="combobox"]').then(([input]) => {
+      // Measure only once the web font is in and the toolbar has settled: right after the combobox mounts,
+      // the canvas still measures with the fallback font and the toolbar can be mid-layout.
+      cy.document().its('fonts.status').should('equal', 'loaded')
+      cy.get('[role="combobox"]').should(([input]) => {
+        if (!input) throw new Error('No search combobox')
         const style = getComputedStyle(input)
         const context = document.createElement('canvas').getContext('2d')
         if (!context) throw new Error('No 2D canvas context')

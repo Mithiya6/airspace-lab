@@ -42,7 +42,13 @@ export function formatWind(metar: Metar): string {
     metar.windGustMs === null || metar.windGustMs <= metar.windSpeedMs
       ? ''
       : ` G${whole.format(mpsToKnots(metar.windGustMs))}`
-  return `${whole.format(metar.windDirDeg)}° ${kt} kt${gust}`
+  return `${formatWindDirection(metar.windDirDeg)} ${kt} kt${gust}`
+}
+
+function formatWindDirection(deg: number): string {
+  const rounded = Math.round(deg)
+  const shown = rounded === 0 ? 360 : rounded
+  return `${String(shown).padStart(3, '0')}°`
 }
 
 export function formatVisibility(metar: Metar): string {

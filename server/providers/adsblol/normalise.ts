@@ -3,6 +3,8 @@ import { type Bounds, isInBounds } from '@common/geo.ts'
 import { feetPerMinuteToMps, feetToMetres, knotsToMps } from '@common/units.ts'
 import { z } from 'zod'
 
+export { isRawLowTraffic } from './rawLow.ts'
+
 const MAX_POSITION_AGE_S = 60
 
 export const RawAircraft = z.object({

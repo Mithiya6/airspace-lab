@@ -29,16 +29,21 @@ function toResponse(stored: Stored): Response {
   return new Response(stored.body, { status: 200, headers })
 }
 
+export type CachePolicyOverride = (path: string, search: URLSearchParams) => CachePolicy | undefined
+
 export function sharedCacheMiddleware(
   cache: SharedCache,
   policies: Readonly<Record<string, CachePolicy>>,
   now: () => number = Date.now,
+  overridePolicy?: CachePolicyOverride,
 ): MiddlewareHandler {
   return async (c, next) => {
-    const policy = policies[c.req.path]
-    if (!policy || c.req.method !== 'GET') return next()
+    if (c.req.method !== 'GET') return next()
 
     const url = new URL(c.req.url)
+    const policy = overridePolicy?.(c.req.path, url.searchParams) ?? policies[c.req.path]
+    if (!policy) return next()
+
     const key = `v1:${url.pathname}${url.search}`
     const stored = parseStored(await cache.get(key).catch(() => null))
     const age = stored ? now() - stored.storedAt : Infinity
