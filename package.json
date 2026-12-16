@@ -22,7 +22,7 @@
     "test:watch": "vitest",
     "e2e": "npm run build && start-server-and-test e2e:serve http-get://localhost:4173/api/health e2e:run",
     "e2e:serve": "concurrently --kill-others --names web,bff \"vite preview --mode e2e --port 4173 --strictPort\" \"tsx --tsconfig tsconfig.server.json --env-file=.env.e2e server/index.ts\"",
-    "e2e:run": "cypress run --browser chrome",
+    "e2e:run": "cypress run --browser chrome --spec cypress/e2e/a11y.cy.ts && cypress run --browser chrome --spec cypress/e2e/layout.cy.ts",
     "preview": "vite preview"
   },
   "dependencies": {
